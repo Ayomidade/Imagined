@@ -1,6 +1,7 @@
 package com.ayomidade.journal.android
 
 import android.content.Context
+import com.ayomidade.journal.android.backup.BackupManager
 import com.ayomidade.journal.android.data.local.JournalDatabase
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
@@ -52,5 +53,13 @@ class AppContainer(context: Context) {
 
     val journalRepository: JournalRepository by lazy {
         JournalRepository(database)
+    }
+
+    val backupManager: BackupManager by lazy {
+        BackupManager(
+            context = appContext,
+            database = database,
+            settingsRepository = settingsRepository,
+        )
     }
 }

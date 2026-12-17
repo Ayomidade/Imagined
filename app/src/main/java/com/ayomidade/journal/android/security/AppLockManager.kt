@@ -16,6 +16,7 @@ sealed interface LockGateState {
     data object Loading : LockGateState
     data object Onboarding : LockGateState
     data object SetupPin : LockGateState
+    data object PostSetupRestore : LockGateState
     data class Locked(
         val failedAttempts: Int = 0,
         val lockoutRemainingMs: Long = 0L,
@@ -52,6 +53,9 @@ class AppLockManager(
     @Volatile
     var isBiometricPromptActive: Boolean = false
 
+    @Volatile
+    var isExternalPickerActive: Boolean = false
+
     suspend fun initialize() {
         val (hasPin, onboardingComplete, lockout) = withContext(ioDispatcher) {
             val pinExists = pinVault.hasPin()
@@ -81,7 +85,13 @@ class AppLockManager(
             pinVault.savePinRecord(record)
             settingsRepository.setOnboardingComplete(true)
         }
-        _gateState.value = LockGateState.Unlocked
+        _gateState.value = LockGateState.PostSetupRestore
+    }
+
+    fun finishOnboardingRestore() {
+        if (_gateState.value is LockGateState.PostSetupRestore) {
+            _gateState.value = LockGateState.Unlocked
+        }
     }
 
     suspend fun verifyPinForUnlock(pin: CharArray): PinCheckResult {
@@ -174,8 +184,11 @@ class AppLockManager(
     }
 
     fun onAppBackgrounded() {
-        if (isBiometricPromptActive) return
-        lockIfUnlocked()
+        if (isBiometricPromptActive || isExternalPickerActive) return
+        val current = _gateState.value
+        if (current is LockGateState.Unlocked || current is LockGateState.PostSetupRestore) {
+            _gateState.value = LockGateState.Locked()
+        }
     }
 
     private fun remainingMs(snapshot: LockoutSnapshot): Long =

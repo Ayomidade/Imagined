@@ -133,7 +133,13 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --stacktrace
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease \
+            -PversionCode="${GITHUB_RUN_NUMBER}" \
+            -PversionName="${TAG_NAME#v}" \
+            --stacktrace
 
       - name: Verify release APK signature
         run: |

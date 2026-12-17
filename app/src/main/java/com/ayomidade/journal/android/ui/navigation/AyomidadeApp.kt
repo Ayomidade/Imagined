@@ -65,6 +65,8 @@ import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.security.BiometricAvailability
 import com.ayomidade.journal.android.security.BiometricHelper
 import com.ayomidade.journal.android.security.LockGateState
+import com.ayomidade.journal.android.ui.backup.BackupFlowHost
+import com.ayomidade.journal.android.ui.backup.BackupViewModel
 import com.ayomidade.journal.android.ui.components.BrandMark
 import com.ayomidade.journal.android.ui.detail.EntryDetailScreen
 import com.ayomidade.journal.android.ui.detail.EntryDetailViewModel
@@ -76,6 +78,7 @@ import com.ayomidade.journal.android.ui.lock.ChangePinScreen
 import com.ayomidade.journal.android.ui.lock.LockScreen
 import com.ayomidade.journal.android.ui.lock.OnboardingScreen
 import com.ayomidade.journal.android.ui.lock.PinSetupScreen
+import com.ayomidade.journal.android.ui.lock.PostSetupRestoreScreen
 import com.ayomidade.journal.android.ui.settings.SettingsScreen
 import com.ayomidade.journal.android.ui.theme.AyomidadeTheme
 import com.ayomidade.journal.android.ui.theme.BrandInk
@@ -94,9 +97,14 @@ fun AyomidadeApp(
         initialValue = UserSettings(),
     )
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val biometricAvailability = remember(context, gateState) {
         BiometricHelper.checkAvailability(context)
     }
+    val backupViewModel: BackupViewModel = viewModel(
+        factory = BackupViewModel.factory { container.backupManager },
+    )
 
     val isGateVisible = gateState !is LockGateState.Unlocked
     val darkTheme = shouldUseDarkTheme(settings.themeMode)
@@ -127,6 +135,12 @@ fun AyomidadeApp(
                     onCreatePin = container.appLockManager::createInitialPin,
                 )
             }
+            LockGateState.PostSetupRestore -> {
+                PostSetupRestoreScreen(
+                    onStartWriting = container.appLockManager::finishOnboardingRestore,
+                    onRestoreFromBackup = { backupViewModel.startRestore(isFreshInstall = true) },
+                )
+            }
             is LockGateState.Locked -> {
                 LockScreen(
                     state = current,
@@ -143,9 +157,37 @@ fun AyomidadeApp(
                     settings = settings,
                     biometricAvailability = biometricAvailability,
                     windowSizeClass = windowSizeClass,
+                    snackbarHostState = snackbarHostState,
+                    backupViewModel = backupViewModel,
                     onRequestBiometricEnable = onRequestBiometricEnable,
                 )
             }
+        }
+
+        if (gateState is LockGateState.Unlocked || gateState is LockGateState.PostSetupRestore) {
+            BackupFlowHost(
+                viewModel = backupViewModel,
+                appLockManager = container.appLockManager,
+                onShowSnackbar = { messageRes, showUndoAction ->
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = context.getString(messageRes),
+                            actionLabel = if (showUndoAction) context.getString(R.string.action_undo) else null,
+                            duration = if (showUndoAction) SnackbarDuration.Long else SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            val snapshotAt = settings.safetySnapshotAt
+                            if (snapshotAt != null) {
+                                backupViewModel.promptUndoRestore(snapshotAt, settings.safetySnapshotEntryCount)
+                            } else {
+                                backupViewModel.onConfirmUndoRestore()
+                            }
+                        }
+                    }
+                },
+                onOnboardingRestoreCompleted = container.appLockManager::finishOnboardingRestore,
+            )
         }
     }
 }
@@ -156,14 +198,19 @@ private fun UnlockedJournalShell(
     settings: UserSettings,
     biometricAvailability: BiometricAvailability,
     windowSizeClass: WindowSizeClass,
+    snackbarHostState: SnackbarHostState,
+    backupViewModel: BackupViewModel,
     onRequestBiometricEnable: (onVerified: () -> Unit) -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val entryCount by container.journalRepository.observeEntryCount().collectAsStateWithLifecycle(0)
+    val hasSafetySnapshot = remember(settings.safetySnapshotAt) {
+        settings.safetySnapshotAt != null && container.backupManager.hasSafetySnapshot()
+    }
 
     val useRail = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
     val isHome = currentDestination?.hasRoute<HomeRoute>() != false
@@ -171,7 +218,7 @@ private fun UnlockedJournalShell(
     val isTopLevel = isHome || isSettings
 
     val homeViewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.factory(container.journalRepository),
+        factory = HomeViewModel.factory(container.journalRepository, container.settingsRepository),
     )
 
     fun navigateTopLevel(route: Any) {
@@ -373,6 +420,7 @@ private fun UnlockedJournalShell(
                         onDeleteEntry = { entryId ->
                             deleteEntryWithUndo(entryId, popBackAfterDelete = false)
                         },
+                        onBackupNow = backupViewModel::startExport,
                         onLockNow = container.appLockManager::lockIfUnlocked,
                     )
                 }
@@ -441,8 +489,18 @@ private fun UnlockedJournalShell(
                 composable<SettingsRoute> {
                     SettingsScreen(
                         settings = settings,
+                        currentEntryCount = entryCount,
+                        hasSafetySnapshot = hasSafetySnapshot,
                         biometricAvailability = biometricAvailability,
                         isWideLayout = useRail,
+                        onBackupNow = backupViewModel::startExport,
+                        onRestoreFromBackup = { backupViewModel.startRestore(isFreshInstall = false) },
+                        onUndoRestore = {
+                            val snapshotAt = settings.safetySnapshotAt
+                            if (snapshotAt != null) {
+                                backupViewModel.promptUndoRestore(snapshotAt, settings.safetySnapshotEntryCount)
+                            }
+                        },
                         onToggleBiometric = { enable ->
                             if (enable) {
                                 onRequestBiometricEnable {

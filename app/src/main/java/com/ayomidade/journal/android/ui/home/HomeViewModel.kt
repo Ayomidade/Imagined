@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ayomidade.journal.android.backup.BackupReminderPolicy
 import com.ayomidade.journal.android.data.local.JournalRepository
+import com.ayomidade.journal.android.data.local.SettingsRepository
 import com.ayomidade.journal.android.model.DayGroup
 import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.JournalEntry
@@ -23,11 +25,14 @@ sealed interface HomeUiState {
         val dayGroups: List<DayGroup>,
         val pendingDraft: Draft?,
         val selectedEntry: JournalEntry?,
+        val showBackupReminder: Boolean,
     ) : HomeUiState
 }
 
 class HomeViewModel(
     private val repository: JournalRepository,
+    private val settingsRepository: SettingsRepository,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private val selectedEntryId = MutableStateFlow<Long?>(null)
@@ -35,8 +40,9 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = combine(
         repository.observeEntries(),
         repository.observeLatestDraft(),
+        settingsRepository.settings,
         selectedEntryId,
-    ) { entries, draft, selectedId ->
+    ) { entries, draft, settings, selectedId ->
         val visibleDraft = draft?.takeIf { it.hasMeaningfulContent }
         if (entries.isEmpty()) {
             HomeUiState.Empty(pendingDraft = visibleDraft)
@@ -47,10 +53,18 @@ class HomeViewModel(
                 .sortedByDescending { it.key }
                 .map { (date, dayEntries) -> DayGroup(date = date, entries = dayEntries) }
             val selected = selectedId?.let { id -> entries.firstOrNull { it.id == id } }
+            val showReminder = BackupReminderPolicy.shouldShowReminder(
+                currentEntryCount = entries.size,
+                lastBackupAt = settings.lastBackupAt,
+                lastBackupEntryCount = settings.lastBackupEntryCount,
+                dismissedUntilMillis = settings.backupReminderDismissedUntil,
+                nowMillis = clockMillis(),
+            )
             HomeUiState.Content(
                 dayGroups = groups,
                 pendingDraft = visibleDraft,
                 selectedEntry = selected,
+                showBackupReminder = showReminder,
             )
         }
     }.stateIn(
@@ -69,9 +83,20 @@ class HomeViewModel(
         }
     }
 
+    fun dismissBackupReminder() {
+        viewModelScope.launch {
+            settingsRepository.dismissBackupReminderUntil(
+                BackupReminderPolicy.dismissUntilMillis(clockMillis()),
+            )
+        }
+    }
+
     companion object {
-        fun factory(repository: JournalRepository): ViewModelProvider.Factory = viewModelFactory {
-            initializer { HomeViewModel(repository) }
+        fun factory(
+            repository: JournalRepository,
+            settingsRepository: SettingsRepository,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { HomeViewModel(repository, settingsRepository) }
         }
     }
 }

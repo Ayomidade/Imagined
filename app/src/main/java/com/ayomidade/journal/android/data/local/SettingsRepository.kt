@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ayomidade.journal.android.model.ThemeMode
@@ -34,6 +36,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 themeMode = ThemeMode.fromStorage(prefs[KEY_THEME_MODE]),
                 dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: false,
                 onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
+                lastBackupAt = prefs[KEY_LAST_BACKUP_AT],
+                lastBackupEntryCount = prefs[KEY_LAST_BACKUP_ENTRY_COUNT] ?: 0,
+                backupReminderDismissedUntil = prefs[KEY_REMINDER_DISMISSED_UNTIL] ?: 0L,
+                safetySnapshotAt = prefs[KEY_SAFETY_SNAPSHOT_AT],
+                safetySnapshotEntryCount = prefs[KEY_SAFETY_SNAPSHOT_ENTRY_COUNT] ?: 0,
             )
         }
 
@@ -57,11 +64,42 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_ONBOARDING_COMPLETE] = complete }
     }
 
+    suspend fun recordBackup(atMillis: Long, entryCount: Int) {
+        dataStore.edit {
+            it[KEY_LAST_BACKUP_AT] = atMillis
+            it[KEY_LAST_BACKUP_ENTRY_COUNT] = entryCount
+            it.remove(KEY_REMINDER_DISMISSED_UNTIL)
+        }
+    }
+
+    suspend fun dismissBackupReminderUntil(untilMillis: Long) {
+        dataStore.edit { it[KEY_REMINDER_DISMISSED_UNTIL] = untilMillis }
+    }
+
+    suspend fun recordSafetySnapshot(atMillis: Long, entryCount: Int) {
+        dataStore.edit {
+            it[KEY_SAFETY_SNAPSHOT_AT] = atMillis
+            it[KEY_SAFETY_SNAPSHOT_ENTRY_COUNT] = entryCount
+        }
+    }
+
+    suspend fun clearSafetySnapshot() {
+        dataStore.edit {
+            it.remove(KEY_SAFETY_SNAPSHOT_AT)
+            it.remove(KEY_SAFETY_SNAPSHOT_ENTRY_COUNT)
+        }
+    }
+
     companion object {
         private val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         private val KEY_ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val KEY_ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+        private val KEY_LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        private val KEY_LAST_BACKUP_ENTRY_COUNT = intPreferencesKey("last_backup_entry_count")
+        private val KEY_REMINDER_DISMISSED_UNTIL = longPreferencesKey("backup_reminder_dismissed_until")
+        private val KEY_SAFETY_SNAPSHOT_AT = longPreferencesKey("safety_snapshot_at")
+        private val KEY_SAFETY_SNAPSHOT_ENTRY_COUNT = intPreferencesKey("safety_snapshot_entry_count")
     }
 }

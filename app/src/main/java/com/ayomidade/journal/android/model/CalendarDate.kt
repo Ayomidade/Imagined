@@ -144,3 +144,16 @@ fun formatRelativeDateTime(epochMillis: Long, locale: Locale = Locale.getDefault
     val formatter = SimpleDateFormat("MMM d, h:mm a", locale)
     return formatter.format(epochMillis)
 }
+
+fun formatBackupDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
+    val formatter = SimpleDateFormat("MMM d, yyyy, h:mm a", locale)
+    return formatter.format(epochMillis)
+}
+
+fun CalendarDate.formatMedium(locale: Locale = Locale.getDefault()): String {
+    val utc = TimeZone.getTimeZone("UTC")
+    val formatter = SimpleDateFormat("MMM d, yyyy", locale).apply {
+        timeZone = utc
+    }
+    return formatter.format(toUtcStartOfDayMillis())
+}

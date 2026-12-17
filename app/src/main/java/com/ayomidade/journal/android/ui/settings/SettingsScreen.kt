@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -68,8 +67,13 @@ import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    currentEntryCount: Int,
+    hasSafetySnapshot: Boolean,
     biometricAvailability: BiometricAvailability,
     isWideLayout: Boolean,
+    onBackupNow: () -> Unit,
+    onRestoreFromBackup: () -> Unit,
+    onUndoRestore: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onChangePin: () -> Unit,
     onToggleAllowScreenshots: (Boolean) -> Unit,
@@ -187,14 +191,18 @@ fun SettingsScreen(
             }
 
             item {
+                SettingsBackupSection(
+                    settings = settings,
+                    currentEntryCount = currentEntryCount,
+                    hasSafetySnapshot = hasSafetySnapshot,
+                    onBackupNow = onBackupNow,
+                    onRestoreFromBackup = onRestoreFromBackup,
+                    onUndoRestore = onUndoRestore,
+                )
+            }
+
+            item {
                 SettingsSection(title = stringResource(R.string.settings_section_coming_soon)) {
-                    SettingsPlaceholderRow(
-                        icon = Icons.Outlined.Backup,
-                        title = stringResource(R.string.settings_coming_backup_title),
-                        subtitle = stringResource(R.string.settings_coming_backup_subtitle),
-                        testTag = "settings_placeholder_backup",
-                    )
-                    SettingsDivider()
                     SettingsPlaceholderRow(
                         icon = Icons.Outlined.PhotoLibrary,
                         title = stringResource(R.string.settings_coming_photos_title),
@@ -250,7 +258,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(
+internal fun SettingsSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
@@ -275,7 +283,7 @@ private fun SettingsSection(
 }
 
 @Composable
-private fun SettingsDivider() {
+internal fun SettingsDivider() {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant,
         modifier = Modifier.padding(start = 52.dp),
@@ -331,7 +339,7 @@ private fun SettingsSwitchRow(
 }
 
 @Composable
-private fun SettingsActionRow(
+internal fun SettingsActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,

@@ -2,6 +2,7 @@ package com.ayomidade.journal.android.model
 
 data class JournalEntry(
     val id: Long,
+    val uuid: String,
     val title: String,
     val body: String,
     val mood: Mood,
@@ -63,10 +64,16 @@ data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val onboardingComplete: Boolean = false,
+    val lastBackupAt: Long? = null,
+    val lastBackupEntryCount: Int = 0,
+    val backupReminderDismissedUntil: Long = 0L,
+    val safetySnapshotAt: Long? = null,
+    val safetySnapshotEntryCount: Int = 0,
 )
 
 data class DeletedEntrySnapshot(
     val id: Long,
+    val uuid: String,
     val title: String,
     val body: String,
     val mood: Mood,

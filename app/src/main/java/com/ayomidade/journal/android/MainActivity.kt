@@ -45,6 +45,10 @@ class MainActivity : FragmentActivity() {
                 container.appLockManager.initialize()
             }
         }
+        // Remove any previously exported backup file left in the share cache without opening the DB.
+        java.io.File(cacheDir, "backup_share").takeIf { it.isDirectory }
+            ?.listFiles()
+            ?.forEach { it.delete() }
 
         lifecycleScope.launch {
             container.settingsRepository.settings
@@ -84,6 +88,11 @@ class MainActivity : FragmentActivity() {
                 onRequestBiometricEnable = ::promptBiometricEnable,
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        container.appLockManager.isExternalPickerActive = false
     }
 
     override fun onStop() {

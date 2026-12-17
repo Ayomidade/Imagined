@@ -152,8 +152,6 @@
     <string name="settings_dynamic_color_subtitle">Match colors to your wallpaper instead of ink and cream.</string>
     <string name="settings_dynamic_color_unavailable">Requires Android 12 or newer.</string>
 
-    <string name="settings_coming_backup_title">Encrypted backup</string>
-    <string name="settings_coming_backup_subtitle">Save and restore an encrypted file in a later update.</string>
     <string name="settings_coming_photos_title">Photos</string>
     <string name="settings_coming_photos_subtitle">Attach private photos to entries in a later update.</string>
     <string name="settings_coming_voice_title">Voice notes</string>
@@ -167,4 +165,96 @@
     <string name="duration_seconds">%1$ds</string>
     <string name="duration_minutes">%1$dm</string>
     <string name="duration_minutes_seconds">%1$dm %2$ds</string>
+
+    <!-- Backup and Restore -->
+    <string name="settings_section_backup">Backup and restore</string>
+    <string name="backup_status_title">Last backup</string>
+    <string name="backup_status_never">Never backed up</string>
+    <string name="backup_status_up_to_date">%1$s. No new entries since.</string>
+    <plurals name="backup_status_with_new">
+        <item quantity="one">%1$s. %2$d entry added since.</item>
+        <item quantity="other">%1$s. %2$d entries added since.</item>
+    </plurals>
+    <string name="backup_action_now">Back up now</string>
+    <string name="backup_action_now_subtitle">Create one encrypted file you can store anywhere.</string>
+    <string name="backup_action_restore">Restore from backup</string>
+    <string name="backup_action_restore_subtitle">Open a .journalbackup file to merge or replace.</string>
+    <string name="backup_action_undo">Undo restore</string>
+    <plurals name="backup_action_undo_subtitle">
+        <item quantity="one">Return to your safety copy from %1$s (%2$d entry).</item>
+        <item quantity="other">Return to your safety copy from %1$s (%2$d entries).</item>
+    </plurals>
+
+    <string name="backup_reminder_message">Your journal only lives on this phone. Back it up so you never lose it.</string>
+    <string name="backup_reminder_dismiss_cd">Dismiss backup reminder</string>
+
+    <string name="backup_export_title">Encrypt your backup</string>
+    <string name="backup_export_subtitle">Choose a passphrase of at least 10 characters. You will need it to open this file on any phone.</string>
+    <string name="backup_passphrase_label">Passphrase</string>
+    <string name="backup_passphrase_confirm_label">Confirm passphrase</string>
+    <string name="backup_passphrase_show_cd">Show passphrase</string>
+    <string name="backup_passphrase_hide_cd">Hide passphrase</string>
+    <string name="backup_passphrase_mismatch">Those passphrases do not match.</string>
+    <string name="backup_passphrase_strength_too_short">Use at least 10 characters.</string>
+    <string name="backup_passphrase_strength_fair">Strength: Fair. Longer passphrases with mixed words are safer.</string>
+    <string name="backup_passphrase_strength_good">Strength: Good.</string>
+    <string name="backup_passphrase_strength_strong">Strength: Strong.</string>
+    <string name="backup_no_recovery_warning">If you forget this passphrase, the backup cannot be opened. There is no recovery.</string>
+    <string name="backup_export_save_device">Save to device</string>
+    <string name="backup_export_share">Share backup</string>
+    <string name="backup_share_chooser_title">Share encrypted backup</string>
+    <string name="backup_saved_snackbar">Backup saved.</string>
+
+    <string name="backup_restore_passphrase_title">Enter backup passphrase</string>
+    <string name="backup_restore_passphrase_subtitle">Type the passphrase you used when this backup was created.</string>
+    <string name="backup_restore_continue">Continue</string>
+
+    <string name="backup_preview_title">Backup ready to restore</string>
+    <string name="backup_preview_created">Saved %1$s</string>
+    <string name="backup_preview_entries_label">Entries</string>
+    <string name="backup_preview_tags_label">Tags</string>
+    <string name="backup_preview_dates_label">Date range</string>
+    <string name="backup_preview_dates_empty">No entries in backup</string>
+    <string name="backup_preview_dates_range">%1$s to %2$s</string>
+    <string name="backup_mode_merge">Merge</string>
+    <string name="backup_mode_merge_subtitle">Adds missing entries and keeps the newer version when both exist. Nothing is deleted.</string>
+    <string name="backup_mode_replace">Replace everything</string>
+    <string name="backup_mode_replace_subtitle">Matches the backup exactly. A safety copy of your current journal is saved first.</string>
+    <string name="backup_restore_fresh_cta">Restore journal</string>
+
+    <string name="backup_confirm_replace_title">Replace your journal?</string>
+    <string name="backup_confirm_replace_message">This will replace every entry and unsaved draft currently on this phone. An encrypted safety copy will be saved first so you can undo this once. Type REPLACE below to continue.</string>
+    <string name="backup_confirm_replace_label">Type REPLACE</string>
+    <string name="backup_confirm_replace_keyword">REPLACE</string>
+
+    <string name="backup_confirm_undo_title">Undo last restore?</string>
+    <plurals name="backup_confirm_undo_message">
+        <item quantity="one">This will replace your current journal with the safety copy saved on %1$s (%2$d entry).</item>
+        <item quantity="other">This will replace your current journal with the safety copy saved on %1$s (%2$d entries).</item>
+    </plurals>
+
+    <string name="backup_stage_preparing_key">Preparing encryption key...</string>
+    <string name="backup_stage_writing">Encrypting and saving backup...</string>
+    <string name="backup_stage_verifying">Verifying saved backup...</string>
+    <string name="backup_stage_reading">Checking backup file...</string>
+    <string name="backup_stage_saving_snapshot">Saving safety copy...</string>
+    <string name="backup_stage_restoring">Restoring your journal...</string>
+    <string name="backup_stage_undoing">Restoring previous journal...</string>
+
+    <string name="backup_restored_snackbar">Journal restored.</string>
+    <string name="backup_undone_snackbar">Previous journal restored.</string>
+
+    <string name="backup_error_title">Could not finish</string>
+    <string name="backup_error_wrong_passphrase">That passphrase is not right.</string>
+    <string name="backup_error_corrupt">This file could not be read. It may be damaged.</string>
+    <string name="backup_error_unsupported_version">This backup was made with a newer version of Ayomidade. Update the app before restoring it.</string>
+    <string name="backup_error_io">The file could not be opened or saved. Try another location.</string>
+    <string name="backup_error_no_app">No app was found on this device to pick or share that file.</string>
+    <string name="backup_error_restore_failed">The restore could not be completed. Your journal was left unchanged.</string>
+
+    <!-- Post-PIN-Setup Restore Prompt -->
+    <string name="post_setup_title">Your journal is ready</string>
+    <string name="post_setup_subtitle">Start fresh with a blank page, or restore an encrypted backup from another phone.</string>
+    <string name="post_setup_start_writing">Start writing</string>
+    <string name="post_setup_note">You can also back up or restore anytime from Settings.</string>
 </resources>

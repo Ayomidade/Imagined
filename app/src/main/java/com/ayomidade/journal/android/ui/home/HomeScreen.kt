@@ -57,6 +57,7 @@ import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.DayGroup
 import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.JournalEntry
+import com.ayomidade.journal.android.ui.backup.BackupReminderCard
 import com.ayomidade.journal.android.ui.components.BrandMark
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
@@ -72,6 +73,7 @@ fun HomeScreen(
     onResumeDraft: (Draft) -> Unit,
     onEditEntry: (Long) -> Unit,
     onDeleteEntry: (Long) -> Unit,
+    onBackupNow: () -> Unit,
     onLockNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,6 +100,8 @@ fun HomeScreen(
                     onNewEntry = onNewEntry,
                     onResumeDraft = onResumeDraft,
                     onDiscardDraft = viewModel::discardDraft,
+                    onBackupNow = onBackupNow,
+                    onDismissBackupReminder = viewModel::dismissBackupReminder,
                 )
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -139,6 +143,8 @@ fun HomeScreen(
                 onNewEntry = onNewEntry,
                 onResumeDraft = onResumeDraft,
                 onDiscardDraft = viewModel::discardDraft,
+                onBackupNow = onBackupNow,
+                onDismissBackupReminder = viewModel::dismissBackupReminder,
             )
         }
     }
@@ -190,6 +196,8 @@ private fun TimelineBody(
     onNewEntry: () -> Unit,
     onResumeDraft: (Draft) -> Unit,
     onDiscardDraft: (Draft) -> Unit,
+    onBackupNow: () -> Unit,
+    onDismissBackupReminder: () -> Unit,
 ) {
     val today = CalendarDate.today()
     when (state) {
@@ -282,6 +290,15 @@ private fun TimelineBody(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (state.showBackupReminder) {
+                    item(key = "backup_reminder") {
+                        BackupReminderCard(
+                            onBackupNow = onBackupNow,
+                            onDismiss = onDismissBackupReminder,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                }
                 if (state.pendingDraft != null) {
                     item(key = "pending_draft") {
                         DraftBannerCard(

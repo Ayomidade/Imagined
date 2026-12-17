@@ -34,6 +34,15 @@ Then run lint, unit tests, and the debug APK build using the Gradle wrapper:
 
 The debug APK is written to `app/build/outputs/apk/debug/`.
 
+## Backups and restore
+
+Because Ayomidade has no account system, no backend, and Android Auto Backup disabled, your journal lives only on your phone unless you back it up. Open **Settings > Backup and restore** to create a single `.journalbackup` file that you can save anywhere (such as cloud storage, a USB drive, or another app via Share).
+
+- **Portable and encrypted:** Each backup starts with a small plain header containing only format and key-derivation parameters (nothing about your entries). Everything after the header is a ZIP archive (containing `manifest.json`, `data.json`, and an `attachments/` folder reserved for future media) encrypted in 1 MB chunks with AES-256-GCM. Every chunk is authenticated so tampering, reordering, or truncation is rejected.
+- **No recovery for forgotten passphrases:** The encryption key is derived solely from the passphrase you choose (using `PBKDF2WithHmacSHA256` with 600,000 iterations and a random 16-byte salt). Ayomidade never stores your backup passphrase, never ties backups to the Android Keystore, and never sends anything to a server. If you forget the passphrase, the backup file cannot be opened by anyone. There is no recovery.
+- **Never exported:** PIN hashes, salts, lockout state, Keystore keys, the database encryption key, and security settings (biometric and screenshot preferences) are excluded from backups.
+- **Restoring safely:** Before applying a restore, Ayomidade verifies the file and shows a preview (entry count, tag count, and date range). You can choose **Merge** (matches by UUID, adds missing entries, keeps the newer `updatedAt`, never deletes) or **Replace everything** (requires typing `REPLACE` and automatically saves an encrypted safety copy on this device so you can undo the replace once).
+
 ## Release signing and CI
 
 GitHub Actions (`.github/workflows/android.yml`) runs automatically on every push and pull request using JDK 17. It caches Gradle and Robolectric SDK jars, runs `:app:lintDebug`, `:app:testDebugUnitTest`, and `:app:assembleDebug`, and uploads the debug APK as the `debug-apk` artifact.

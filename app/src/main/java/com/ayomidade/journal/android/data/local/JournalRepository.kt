@@ -20,6 +20,8 @@ class JournalRepository(
     fun observeEntries(): Flow<List<JournalEntry>> =
         entryDao.observeAllWithTags().map { list -> list.map { it.toDomain() } }
 
+    fun observeEntryCount(): Flow<Int> = entryDao.observeEntryCount()
+
     fun observeEntry(entryId: Long): Flow<JournalEntry?> =
         entryDao.observeByIdWithTags(entryId).map { it?.toDomain() }
 
@@ -118,6 +120,7 @@ class JournalRepository(
         val existing = entryDao.getByIdWithTags(entryId) ?: return@withTransaction null
         val snapshot = DeletedEntrySnapshot(
             id = existing.entry.id,
+            uuid = existing.entry.uuid,
             title = existing.entry.title,
             body = existing.entry.body,
             mood = Mood.fromValue(existing.entry.mood),
@@ -135,6 +138,7 @@ class JournalRepository(
     suspend fun restoreEntry(snapshot: DeletedEntrySnapshot): Long = database.withTransaction {
         val entity = EntryEntity(
             id = snapshot.id,
+            uuid = snapshot.uuid,
             title = snapshot.title,
             body = snapshot.body,
             mood = snapshot.mood.value,
@@ -258,6 +262,7 @@ class JournalRepository(
 
 private fun EntryWithTags.toDomain(): JournalEntry = JournalEntry(
     id = entry.id,
+    uuid = entry.uuid,
     title = entry.title,
     body = entry.body,
     mood = Mood.fromValue(entry.mood),

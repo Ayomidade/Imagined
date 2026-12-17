@@ -10,16 +10,19 @@ import androidx.room.Index
 import androidx.room.Junction
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import java.util.UUID
 
 @Entity(
     tableName = "entries",
     indices = [
+        Index(value = ["uuid"], unique = true),
         Index(value = ["entryDate"]),
         Index(value = ["mood"]),
     ],
 )
 data class EntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val uuid: String = UUID.randomUUID().toString(),
     val title: String,
     val body: String,
     val mood: Int,
@@ -34,11 +37,13 @@ data class EntryEntity(
 @Entity(
     tableName = "tags",
     indices = [
+        Index(value = ["uuid"], unique = true),
         Index(value = ["normalizedName"], unique = true),
     ],
 )
 data class TagEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val uuid: String = UUID.randomUUID().toString(),
     val name: String,
     val normalizedName: String,
 )
