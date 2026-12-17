@@ -1,6 +1,9 @@
 <resources>
-    <string name="app_name">Ayomidade</string>
-    <string name="brand_mark_cd">Ayomidade journal mark</string>
+    <string name="app_name">VELORA</string>
+    <string name="brand_mark_cd">VELORA emblem</string>
+    <string name="brand_portrait_cd">VELORA portrait</string>
+    <string name="brand_tagline">Your life. Your thoughts. Your world.</string>
+    <string name="brand_privacy_line">Just between you and you.</string>
 
     <!-- Navigation -->
     <string name="nav_timeline">Timeline</string>
@@ -23,15 +26,17 @@
     <string name="action_ok">OK</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_title">A quiet place for your thoughts</string>
-    <string name="onboarding_subtitle">Ayomidade is a private journal made for one person. No account, no cloud, and no internet connection.</string>
-    <string name="onboarding_point_offline_title">Stays on your device</string>
-    <string name="onboarding_point_offline_body">Every entry is stored locally and encrypted at rest on this phone.</string>
-    <string name="onboarding_point_private_title">Protected by your PIN</string>
-    <string name="onboarding_point_private_body">Only you can open it. Your journal locks whenever you step away.</string>
-    <string name="onboarding_point_no_tracking_title">Calm and yours alone</string>
-    <string name="onboarding_point_no_tracking_body">No ads, no analytics, and nothing shared with anyone else.</string>
-    <string name="onboarding_cta">Set up your PIN</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_cta">Get Started</string>
+    <string name="onboarding_page1_title">A world of your own.</string>
+    <string name="onboarding_page1_body">A private space for the thoughts, moments and experiences that make you, you.</string>
+    <string name="onboarding_page2_title">Your life, in chapters.</string>
+    <string name="onboarding_page2_body">Capture your memories, record your experiences and revisit the moments that matter.</string>
+    <string name="onboarding_page3_title">Your privacy matters.</string>
+    <string name="onboarding_page3_body">Your personal reflections deserve a private space. Keep your journal protected.</string>
+    <string name="onboarding_page3_note">Stored and encrypted locally on this device, protected by your 6-digit PIN.</string>
+    <string name="onboarding_page_indicator_cd">Page %1$d of %2$d</string>
 
     <!-- PIN Setup -->
     <string name="pin_setup_create_title">Create a 6-digit PIN</string>
@@ -62,7 +67,7 @@
     <string name="lock_out_message">Wait %1$s before trying again.</string>
     <string name="lock_checking">Checking PIN...</string>
     <string name="lock_use_biometric">Use biometric unlock</string>
-    <string name="lock_biometric_title">Unlock Ayomidade</string>
+    <string name="lock_biometric_title">Unlock VELORA</string>
     <string name="lock_biometric_subtitle">Verify your identity to open your journal</string>
     <string name="lock_biometric_negative">Use PIN</string>
     <string name="lock_biometric_enable_title">Enable biometric unlock</string>
@@ -75,9 +80,14 @@
     <string name="pin_biometric_cd">Unlock with biometrics</string>
 
     <!-- Home Timeline -->
-    <string name="home_empty_title">Nothing here yet.</string>
-    <string name="home_empty_message">Nothing here yet. Write the first line of your day.</string>
-    <string name="home_empty_cta">Write first entry</string>
+    <string name="home_greeting">Welcome back.</string>
+    <plurals name="home_entry_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <string name="home_empty_title">Every story starts somewhere.</string>
+    <string name="home_empty_message">Write your first entry.</string>
+    <string name="home_empty_cta">Write your first entry</string>
     <string name="home_loading_cd">Loading your journal entries</string>
     <string name="home_draft_label">Unfinished draft</string>
     <string name="home_draft_editing_label">Unfinished edit</string>
@@ -85,6 +95,7 @@
     <string name="home_select_entry_title">Choose an entry to read</string>
     <string name="home_select_entry_subtitle">Pick a day from your timeline, or start a fresh page.</string>
     <string name="entry_untitled">Untitled</string>
+    <string name="entry_saved_snackbar">Entry saved.</string>
     <string name="entry_deleted_snackbar">Entry deleted.</string>
     <string name="draft_saved_snackbar">Draft saved.</string>
     <string name="entry_card_cd">Entry: %1$s. Mood: %2$s.</string>
@@ -110,7 +121,7 @@
     <!-- Entry Editor -->
     <string name="editor_new_title">New entry</string>
     <string name="editor_edit_title">Edit entry</string>
-    <string name="editor_title_placeholder">Title (optional)</string>
+    <string name="editor_title_placeholder">What\'s on your mind?</string>
     <string name="editor_body_placeholder">Start writing...</string>
     <string name="editor_pick_date_cd">Entry date: %1$s. Tap to change.</string>
     <string name="editor_status_saving">Saving...</string>
@@ -151,7 +162,7 @@
     <string name="settings_theme_dark">Dark</string>
 
     <string name="settings_dynamic_color_title">Dynamic color</string>
-    <string name="settings_dynamic_color_subtitle">Match colors to your wallpaper instead of ink and cream.</string>
+    <string name="settings_dynamic_color_subtitle">Match colors to your wallpaper instead of VELORA\'s midnight palette.</string>
     <string name="settings_dynamic_color_unavailable">Requires Android 12 or newer.</string>
 
     <string name="settings_storage_media_title">Photos and voice notes</string>
@@ -252,7 +263,7 @@
     <string name="backup_error_title">Could not finish</string>
     <string name="backup_error_wrong_passphrase">That passphrase is not right.</string>
     <string name="backup_error_corrupt">This file could not be read. It may be damaged.</string>
-    <string name="backup_error_unsupported_version">This backup was made with a newer version of Ayomidade. Update the app before restoring it.</string>
+    <string name="backup_error_unsupported_version">This backup was made with a newer version of VELORA. Update the app before restoring it.</string>
     <string name="backup_error_io">The file could not be opened or saved. Try another location.</string>
     <string name="backup_error_no_app">No app was found on this device to pick or share that file.</string>
     <string name="backup_error_restore_failed">The restore could not be completed. Your journal was left unchanged.</string>
@@ -349,8 +360,8 @@
     <string name="calendar_picker_prev_year_cd">Previous year</string>
     <string name="calendar_picker_next_year_cd">Next year</string>
     <string name="calendar_write_for_day">Write for this day</string>
-    <string name="calendar_select_day_prompt">Tap a day to view its entries or start writing.</string>
-    <string name="calendar_no_entries_for_day">No entries for this day.</string>
+    <string name="calendar_select_day_prompt">Tap a day to open its chapter.</string>
+    <string name="calendar_no_entries_for_day">This chapter is still unwritten.</string>
     <string name="calendar_future_day_hint">Entries for future days cannot be created here.</string>
     <string name="calendar_back_to_day_cd">Back to day entries</string>
     <string name="calendar_legend_no_mood">Amber ring means no mood recorded</string>
@@ -373,7 +384,8 @@
     <string name="search_placeholder">Search entries</string>
     <string name="search_clear_query_cd">Clear search</string>
     <string name="search_empty_prompt">Search your words, tags or moods.</string>
-    <string name="search_no_results">Nothing matches. Try fewer filters.</string>
+    <string name="search_no_results">Nothing found this time.</string>
+    <string name="search_no_results_subtitle">Try another word or search term.</string>
     <string name="search_loading_cd">Searching entries</string>
     <string name="search_clear_all">Clear all</string>
     <string name="search_filters_button">Filters</string>
@@ -412,7 +424,7 @@
     <!-- Tag Management -->
     <string name="tags_title">Tags</string>
     <string name="tags_empty_title">No tags yet</string>
-    <string name="tags_empty_subtitle">Add tags when writing an entry to organize and filter your journal.</string>
+    <string name="tags_empty_subtitle">Your themes will gather here as you write and tag entries.</string>
     <string name="tags_sort_name">Name</string>
     <string name="tags_sort_count">Count</string>
     <string name="tags_more_actions_cd">Tag actions for %1$s</string>

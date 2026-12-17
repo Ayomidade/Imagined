@@ -28,12 +28,12 @@ import com.ayomidade.journal.android.security.PinHasher
 import com.ayomidade.journal.android.ui.components.BrandMark
 import com.ayomidade.journal.android.ui.components.PinDotsIndicator
 import com.ayomidade.journal.android.ui.components.PinKeypad
-import com.ayomidade.journal.android.ui.theme.BrandAmber
-import com.ayomidade.journal.android.ui.theme.BrandCream
-import com.ayomidade.journal.android.ui.theme.CreamMuted
 import com.ayomidade.journal.android.ui.theme.ErrorDark
-import com.ayomidade.journal.android.ui.theme.InkContainer
+import com.ayomidade.journal.android.ui.theme.MidnightContainer
 import com.ayomidade.journal.android.ui.theme.OutlineVariantDark
+import com.ayomidade.journal.android.ui.theme.VeloraLavender
+import com.ayomidade.journal.android.ui.theme.VeloraTextDark
+import com.ayomidade.journal.android.ui.theme.VeloraTextMutedDark
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,7 +88,7 @@ fun PinSetupScreen(
                     if (isConfirmStep) R.string.pin_setup_confirm_title else R.string.pin_setup_create_title,
                 ),
                 style = MaterialTheme.typography.headlineMedium,
-                color = BrandCream,
+                color = VeloraTextDark,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -97,7 +97,7 @@ fun PinSetupScreen(
                     if (isConfirmStep) R.string.pin_setup_confirm_subtitle else R.string.pin_setup_create_subtitle,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = CreamMuted,
+                color = VeloraTextMutedDark,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -105,8 +105,8 @@ fun PinSetupScreen(
                 enteredLength = currentInput.length,
                 isError = showMismatch,
                 shakeTrigger = shakeTrigger,
-                filledColor = BrandAmber,
-                emptyBorderColor = CreamMuted.copy(alpha = 0.6f),
+                filledColor = VeloraLavender,
+                emptyBorderColor = VeloraTextMutedDark.copy(alpha = 0.55f),
                 errorColor = ErrorDark,
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -120,13 +120,13 @@ fun PinSetupScreen(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = BrandAmber,
+                            color = VeloraLavender,
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.pin_setup_saving),
                             style = MaterialTheme.typography.bodySmall,
-                            color = CreamMuted,
+                            color = VeloraTextMutedDark,
                         )
                     }
                 }
@@ -155,7 +155,7 @@ fun PinSetupScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.pin_setup_start_over),
-                        color = BrandAmber,
+                        color = VeloraLavender,
                     )
                 }
             }
@@ -171,8 +171,8 @@ fun PinSetupScreen(
                 },
                 enabled = !isSaving,
                 keySize = keySize,
-                containerColor = InkContainer.copy(alpha = 0.85f),
-                contentColor = BrandCream,
+                containerColor = MidnightContainer.copy(alpha = 0.84f),
+                contentColor = VeloraTextDark,
                 borderColor = OutlineVariantDark,
             )
         },

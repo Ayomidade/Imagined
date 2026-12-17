@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Ayomidade"
+rootProject.name = "VELORA"
 
 include(":app")

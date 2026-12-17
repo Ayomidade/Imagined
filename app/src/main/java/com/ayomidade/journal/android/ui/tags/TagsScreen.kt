@@ -1,6 +1,7 @@
 package com.ayomidade.journal.android.ui.tags
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,17 +56,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.model.TagSort
 import com.ayomidade.journal.android.model.TagWithCount
+import com.ayomidade.journal.android.ui.components.VeloraEmptyState
+import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -350,34 +353,15 @@ fun TagsScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 state.tags.isEmpty() -> {
-                    Column(
+                    VeloraEmptyState(
+                        illustration = VeloraIllustrationKind.EMPTY_TAGS,
+                        title = stringResource(R.string.tags_empty_title),
+                        subtitle = stringResource(R.string.tags_empty_subtitle),
+                        illustrationSize = 148.dp,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .widthIn(max = 320.dp)
                             .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tag,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(40.dp),
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.tags_empty_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.tags_empty_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    )
                 }
                 else -> {
                     Column(
@@ -468,12 +452,20 @@ private fun TagManagementRow(
             .testTag("tag_row_${tag.normalizedName}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Tag,
-            contentDescription = null,
-            tint = LocalBrandAccents.current.accentText,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tag,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(

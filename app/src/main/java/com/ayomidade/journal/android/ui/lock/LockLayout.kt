@@ -20,36 +20,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.ayomidade.journal.android.ui.theme.BrandInk
-import com.ayomidade.journal.android.ui.theme.InkContainerHigh
-import com.ayomidade.journal.android.ui.theme.InkDeepest
+import com.ayomidade.journal.android.ui.components.veloraAmbientBackground
 
 /**
- * Calm deep-ink backdrop shared by onboarding, PIN setup, and the lock gate so the transition
+ * Calm Midnight backdrop shared by onboarding, PIN setup, and the lock gate so the transition
  * from the splash screen feels seamless.
  */
-fun Modifier.inkSanctuaryBackground(): Modifier = this
-    .background(BrandInk)
-    .drawBehind {
-        val radius = size.maxDimension * 0.85f
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    InkContainerHigh.copy(alpha = 0.55f),
-                    BrandInk,
-                    InkDeepest.copy(alpha = 0.85f),
-                ),
-                center = Offset(size.width * 0.5f, size.height * 0.18f),
-                radius = radius,
-            ),
-        )
-    }
+fun Modifier.inkSanctuaryBackground(): Modifier = veloraAmbientBackground(animated = false)
 
 /**
  * Places the prompt and keypad vertically on portrait screens and side-by-side on short landscape

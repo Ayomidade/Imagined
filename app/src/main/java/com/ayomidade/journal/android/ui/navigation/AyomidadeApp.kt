@@ -1,5 +1,10 @@
 package com.ayomidade.journal.android.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
@@ -28,7 +31,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +89,10 @@ import com.ayomidade.journal.android.ui.backup.BackupFlowHost
 import com.ayomidade.journal.android.ui.backup.BackupViewModel
 import com.ayomidade.journal.android.ui.calendar.CalendarScreen
 import com.ayomidade.journal.android.ui.calendar.CalendarViewModel
-import com.ayomidade.journal.android.ui.components.BrandMark
+import com.ayomidade.journal.android.ui.components.VeloraEmblem
+import com.ayomidade.journal.android.ui.components.VeloraGradientFab
+import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
+import com.ayomidade.journal.android.ui.components.veloraAmbientBackground
 import com.ayomidade.journal.android.ui.detail.EntryDetailScreen
 import com.ayomidade.journal.android.ui.detail.EntryDetailViewModel
 import com.ayomidade.journal.android.ui.editor.EditorScreen
@@ -97,6 +104,7 @@ import com.ayomidade.journal.android.ui.lock.LockScreen
 import com.ayomidade.journal.android.ui.lock.OnboardingScreen
 import com.ayomidade.journal.android.ui.lock.PinSetupScreen
 import com.ayomidade.journal.android.ui.lock.PostSetupRestoreScreen
+import com.ayomidade.journal.android.ui.lock.VeloraSplashOverlay
 import com.ayomidade.journal.android.ui.media.PhotoViewerScreen
 import com.ayomidade.journal.android.ui.search.SearchScreen
 import com.ayomidade.journal.android.ui.search.SearchViewModel
@@ -104,7 +112,7 @@ import com.ayomidade.journal.android.ui.settings.SettingsScreen
 import com.ayomidade.journal.android.ui.tags.TagsScreen
 import com.ayomidade.journal.android.ui.tags.TagsViewModel
 import com.ayomidade.journal.android.ui.theme.AyomidadeTheme
-import com.ayomidade.journal.android.ui.theme.BrandInk
+import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import com.ayomidade.journal.android.ui.theme.shouldUseDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -156,21 +164,23 @@ fun AyomidadeApp(
 
     val isGateVisible = gateState !is LockGateState.Unlocked
     val darkTheme = shouldUseDarkTheme(settings.themeMode)
+    var splashDismissed by rememberSaveable { mutableStateOf(false) }
 
     AyomidadeTheme(
         darkTheme = if (isGateVisible) true else darkTheme,
         dynamicColor = if (isGateVisible) false else settings.dynamicColor,
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         when (val current = gateState) {
             LockGateState.Loading -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(BrandInk)
+                        .veloraAmbientBackground(animated = false)
                         .safeDrawingPadding(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BrandMark(size = 84.dp, framed = false, decorative = true)
+                    VeloraPortraitAvatar(size = 112.dp, showGlowRing = true, decorative = true)
                 }
             }
             LockGateState.Onboarding -> {
@@ -238,6 +248,14 @@ fun AyomidadeApp(
                 },
                 onOnboardingRestoreCompleted = container.appLockManager::finishOnboardingRestore,
             )
+        }
+
+        if (!splashDismissed) {
+            VeloraSplashOverlay(
+                isReady = gateState !is LockGateState.Loading,
+                onDismissed = { splashDismissed = true },
+            )
+        }
         }
     }
 }
@@ -390,17 +408,18 @@ private fun UnlockedJournalShell(
         }
     }
 
+    val reducedMotion = LocalReducedMotion.current
     val navItemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onSurface,
-        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val railItemColors = NavigationRailItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onSurface,
-        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -414,20 +433,18 @@ private fun UnlockedJournalShell(
                 header = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                        modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
                     ) {
-                        FloatingActionButton(
+                        VeloraEmblem(size = 34.dp, framed = true, decorative = true)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        VeloraGradientFab(
                             onClick = { navController.navigate(EditorRoute(entryId = null)) },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            contentColor = MaterialTheme.colorScheme.onTertiary,
+                            contentDescription = stringResource(R.string.action_write_entry),
+                            icon = Icons.Rounded.Edit,
+                            size = 54.dp,
+                            cornerRadius = 16.dp,
                             modifier = Modifier.testTag("rail_new_entry_fab"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = stringResource(R.string.action_write_entry),
-                            )
-                        }
+                        )
                     }
                 },
             ) {
@@ -522,27 +539,22 @@ private fun UnlockedJournalShell(
             },
             floatingActionButton = {
                 if (!useRail && isHome) {
-                    FloatingActionButton(
+                    VeloraGradientFab(
                         onClick = { navController.navigate(EditorRoute(entryId = null)) },
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                        contentDescription = stringResource(R.string.action_write_entry),
+                        icon = Icons.Rounded.Edit,
                         modifier = Modifier.testTag("home_new_entry_fab"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = stringResource(R.string.action_write_entry),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    )
                 }
             },
             bottomBar = {
                 if (!useRail && isTopLevel) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 0.dp,
-                    ) {
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            tonalElevation = 0.dp,
+                        ) {
                         NavigationBarItem(
                             selected = isHome,
                             onClick = { navigateTopLevel(HomeRoute) },
@@ -623,13 +635,20 @@ private fun UnlockedJournalShell(
                             colors = navItemColors,
                             modifier = Modifier.testTag("nav_bar_settings"),
                         )
+                        }
                     }
                 }
             },
         ) { innerPadding ->
+            val enterFade = if (reducedMotion) EnterTransition.None else fadeIn(tween(180))
+            val exitFade = if (reducedMotion) ExitTransition.None else fadeOut(tween(150))
             NavHost(
                 navController = navController,
                 startDestination = HomeRoute,
+                enterTransition = { enterFade },
+                exitTransition = { exitFade },
+                popEnterTransition = { enterFade },
+                popExitTransition = { exitFade },
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
             ) {
                 composable<HomeRoute> {
@@ -786,6 +805,7 @@ private fun UnlockedJournalShell(
                                 homeViewModel.selectEntry(savedId)
                             }
                             navController.popBackStack()
+                            showMessage(R.string.entry_saved_snackbar)
                         },
                         onEmptySaveAttempt = {
                             showMessage(R.string.editor_empty_save_hint)

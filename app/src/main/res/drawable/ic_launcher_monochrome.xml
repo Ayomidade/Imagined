@@ -4,9 +4,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Single monochrome page silhouette with bookmark ribbon and three lines cut out via evenOdd -->
+    <!-- Minimal single-color VELORA portrait medallion silhouette centered within the 66dp safe zone -->
     <path
         android:fillColor="#FFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M38,27 H70 A5,5 0 0,1 75,32 V76 A5,5 0 0,1 70,81 H38 A5,5 0 0,1 33,76 V32 A5,5 0 0,1 38,27 Z M58,27 H68 V43 L63,38.5 L58,43 Z M42.7,49 H63.3 A1.7,1.7 0 0,1 65,50.7 A1.7,1.7 0 0,1 63.3,52.4 H42.7 A1.7,1.7 0 0,1 41,50.7 A1.7,1.7 0 0,1 42.7,49 Z M42.7,58 H65.3 A1.7,1.7 0 0,1 67,59.7 A1.7,1.7 0 0,1 65.3,61.4 H42.7 A1.7,1.7 0 0,1 41,59.7 A1.7,1.7 0 0,1 42.7,58 Z M42.7,67 H55.3 A1.7,1.7 0 0,1 57,68.7 A1.7,1.7 0 0,1 55.3,70.4 H42.7 A1.7,1.7 0 0,1 41,68.7 A1.7,1.7 0 0,1 42.7,67 Z" />
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z M54,28 A26,26 0 1,1 54,80 A26,26 0 1,1 54,28 Z M54,35.5 A10.5,10.5 0 1,0 54,56.5 A10.5,10.5 0 1,0 54,35.5 Z M36,71.5 C36,62.2 44.1,58.5 54,58.5 C63.9,58.5 72,62.2 72,71.5 C67.4,76.3 61.0,79.2 54,79.2 C47.0,79.2 40.6,76.3 36,71.5 Z" />
 </vector>

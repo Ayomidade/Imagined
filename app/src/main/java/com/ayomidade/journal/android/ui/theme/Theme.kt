@@ -18,88 +18,111 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.ayomidade.journal.android.model.ThemeMode
 
-val AyomidadeLightColorScheme = lightColorScheme(
-    primary = BrandInk,
-    onPrimary = BrandPage,
-    primaryContainer = InkContainerLight,
-    onPrimaryContainer = BrandInk,
-    secondary = AmberDeep,
-    onSecondary = BrandPage,
-    secondaryContainer = AmberContainerLight,
-    onSecondaryContainer = AmberOnContainerLight,
-    tertiary = BrandAmber,
-    onTertiary = BrandInk,
+val VeloraLightColorScheme = lightColorScheme(
+    primary = PurpleDeepLight,
+    onPrimary = VeloraPureWhite,
+    primaryContainer = PurpleContainerLight,
+    onPrimaryContainer = PurpleOnContainerLight,
+    secondary = BlueDeepLight,
+    onSecondary = VeloraPureWhite,
+    secondaryContainer = BlueContainerLight,
+    onSecondaryContainer = BlueOnContainerLight,
+    tertiary = AmberDeepLight,
+    onTertiary = VeloraPureWhite,
     tertiaryContainer = AmberContainerLight,
     onTertiaryContainer = AmberOnContainerLight,
-    background = BrandCream,
-    onBackground = BrandInk,
-    surface = BrandCream,
-    onSurface = BrandInk,
-    surfaceVariant = CreamContainer,
-    onSurfaceVariant = InkMuted,
-    surfaceContainerLowest = BrandPage,
-    surfaceContainerLow = CreamContainerLow,
-    surfaceContainer = CreamContainer,
-    surfaceContainerHigh = CreamContainerHigh,
-    surfaceContainerHighest = CreamContainerHighest,
+    background = VeloraSurfaceLight,
+    onBackground = VeloraMidnight,
+    surface = VeloraSurfaceLight,
+    onSurface = VeloraMidnight,
+    surfaceVariant = LightContainer,
+    onSurfaceVariant = VeloraTextMutedLight,
+    surfaceContainerLowest = VeloraPageLight,
+    surfaceContainerLow = LightContainerLow,
+    surfaceContainer = LightContainer,
+    surfaceContainerHigh = LightContainerHigh,
+    surfaceContainerHighest = LightContainerHighest,
     outline = OutlineLight,
     outlineVariant = OutlineVariantLight,
     error = ErrorLight,
     onError = OnErrorLight,
     errorContainer = ErrorContainerLight,
     onErrorContainer = OnErrorContainerLight,
-    inverseSurface = BrandInk,
-    inverseOnSurface = BrandCream,
-    inversePrimary = BrandAmber,
+    inverseSurface = VeloraMidnight,
+    inverseOnSurface = VeloraTextDark,
+    inversePrimary = VeloraLavender,
 )
 
-val AyomidadeDarkColorScheme = darkColorScheme(
-    primary = BrandAmber,
-    onPrimary = BrandInk,
-    primaryContainer = AmberContainerDark,
-    onPrimaryContainer = AmberOnContainerDark,
-    secondary = BrandAmber,
-    onSecondary = BrandInk,
-    secondaryContainer = AmberContainerDark,
-    onSecondaryContainer = AmberOnContainerDark,
-    tertiary = BrandAmber,
-    onTertiary = BrandInk,
+val VeloraDarkColorScheme = darkColorScheme(
+    primary = VeloraLavender,
+    onPrimary = VeloraMidnight,
+    primaryContainer = PurpleContainerDark,
+    onPrimaryContainer = PurpleOnContainerDark,
+    secondary = Color(0xFF7CB2FF),
+    onSecondary = Color(0xFF071B40),
+    secondaryContainer = BlueContainerDark,
+    onSecondaryContainer = BlueOnContainerDark,
+    tertiary = VeloraAmber,
+    onTertiary = Color(0xFF2B1900),
     tertiaryContainer = AmberContainerDark,
     onTertiaryContainer = AmberOnContainerDark,
-    background = BrandInk,
-    onBackground = BrandCream,
-    surface = BrandInk,
-    onSurface = BrandCream,
-    surfaceVariant = InkContainer,
-    onSurfaceVariant = CreamMuted,
-    surfaceContainerLowest = InkDeepest,
-    surfaceContainerLow = InkContainerLow,
-    surfaceContainer = InkContainer,
-    surfaceContainerHigh = InkContainerHigh,
-    surfaceContainerHighest = InkContainerHighest,
+    background = VeloraMidnight,
+    onBackground = VeloraTextDark,
+    surface = VeloraMidnight,
+    onSurface = VeloraTextDark,
+    surfaceVariant = MidnightContainer,
+    onSurfaceVariant = VeloraTextMutedDark,
+    surfaceContainerLowest = MidnightDeepest,
+    surfaceContainerLow = MidnightContainerLow,
+    surfaceContainer = MidnightContainer,
+    surfaceContainerHigh = MidnightContainerHigh,
+    surfaceContainerHighest = MidnightContainerHighest,
     outline = OutlineDark,
     outlineVariant = OutlineVariantDark,
     error = ErrorDark,
     onError = OnErrorDark,
     errorContainer = ErrorContainerDark,
     onErrorContainer = OnErrorContainerDark,
-    inverseSurface = BrandCream,
-    inverseOnSurface = BrandInk,
-    inversePrimary = BrandInk,
+    inverseSurface = VeloraTextDark,
+    inverseOnSurface = VeloraMidnight,
+    inversePrimary = VeloraPurple,
 )
+
+val AyomidadeLightColorScheme = VeloraLightColorScheme
+val AyomidadeDarkColorScheme = VeloraDarkColorScheme
 
 @Immutable
 data class BrandAccents(
     val accentRibbon: Color,
     val accentText: Color,
     val pageSurface: Color,
-)
+    val purple: Color,
+    val blue: Color,
+    val coral: Color,
+    val amber: Color,
+    val lavender: Color,
+    val midnight: Color,
+    val isDark: Boolean,
+) {
+    val brandGradientColors: List<Color>
+        get() = listOf(purple, blue)
+
+    val expressiveRuleColors: List<Color>
+        get() = listOf(purple, blue, amber)
+}
 
 val LocalBrandAccents = staticCompositionLocalOf {
     BrandAccents(
-        accentRibbon = BrandAmber,
-        accentText = AmberDeep,
-        pageSurface = BrandPage,
+        accentRibbon = VeloraAmber,
+        accentText = PurpleDeepLight,
+        pageSurface = VeloraPageLight,
+        purple = VeloraPurple,
+        blue = VeloraBlue,
+        coral = VeloraCoral,
+        amber = VeloraAmber,
+        lavender = VeloraLavender,
+        midnight = VeloraMidnight,
+        isDark = false,
     )
 }
 
@@ -118,7 +141,7 @@ fun shouldUseDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
 }
 
 @Composable
-fun AyomidadeTheme(
+fun VeloraTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
@@ -128,26 +151,47 @@ fun AyomidadeTheme(
     val colorScheme = when {
         useDynamic && darkTheme -> dynamicDarkColorScheme(context)
         useDynamic && !darkTheme -> dynamicLightColorScheme(context)
-        darkTheme -> AyomidadeDarkColorScheme
-        else -> AyomidadeLightColorScheme
+        darkTheme -> VeloraDarkColorScheme
+        else -> VeloraLightColorScheme
     }
     val accents = if (useDynamic) {
         BrandAccents(
-            accentRibbon = colorScheme.tertiary,
+            accentRibbon = VeloraAmber,
             accentText = colorScheme.primary,
             pageSurface = colorScheme.surfaceContainerLow,
+            purple = colorScheme.primary,
+            blue = colorScheme.secondary,
+            coral = colorScheme.error,
+            amber = VeloraAmber,
+            lavender = colorScheme.primaryContainer,
+            midnight = colorScheme.surfaceContainerLowest,
+            isDark = darkTheme,
         )
     } else if (darkTheme) {
         BrandAccents(
-            accentRibbon = BrandAmber,
-            accentText = BrandAmber,
-            pageSurface = InkContainerLow,
+            accentRibbon = VeloraAmber,
+            accentText = VeloraLavender,
+            pageSurface = MidnightContainerLow,
+            purple = VeloraPurple,
+            blue = VeloraBlue,
+            coral = VeloraCoral,
+            amber = VeloraAmber,
+            lavender = VeloraLavender,
+            midnight = VeloraMidnight,
+            isDark = true,
         )
     } else {
         BrandAccents(
-            accentRibbon = BrandAmber,
-            accentText = AmberDeep,
-            pageSurface = BrandPage,
+            accentRibbon = VeloraAmber,
+            accentText = PurpleDeepLight,
+            pageSurface = VeloraPageLight,
+            purple = PurpleDeepLight,
+            blue = BlueDeepLight,
+            coral = VeloraCoral,
+            amber = VeloraAmber,
+            lavender = VeloraLavender,
+            midnight = VeloraMidnight,
+            isDark = false,
         )
     }
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
@@ -158,9 +202,22 @@ fun AyomidadeTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = AyomidadeTypography,
-            shapes = AyomidadeShapes,
+            typography = VeloraTypography,
+            shapes = VeloraShapes,
             content = content,
         )
     }
+}
+
+@Composable
+fun AyomidadeTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    VeloraTheme(
+        darkTheme = darkTheme,
+        dynamicColor = dynamicColor,
+        content = content,
+    )
 }

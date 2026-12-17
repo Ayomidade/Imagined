@@ -47,9 +47,9 @@ fun TagPill(
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
-    val color = MaterialTheme.colorScheme.surfaceContainer
-    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
     if (onClick != null) {
         val cd = stringResource(R.string.tag_filter_open_cd, name)
         Surface(

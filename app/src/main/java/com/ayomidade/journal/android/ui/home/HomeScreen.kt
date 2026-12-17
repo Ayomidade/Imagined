@@ -1,5 +1,8 @@
 package com.ayomidade.journal.android.ui.home
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,15 +26,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -54,15 +56,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.media.MediaBitmapCache
@@ -74,11 +79,17 @@ import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.EntryAttachmentCounts
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.ui.backup.BackupReminderCard
-import com.ayomidade.journal.android.ui.components.BrandMark
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
+import com.ayomidade.journal.android.ui.components.VeloraEmblem
+import com.ayomidade.journal.android.ui.components.VeloraEmptyState
+import com.ayomidade.journal.android.ui.components.VeloraGradientButton
+import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
+import com.ayomidade.journal.android.ui.components.VeloraWordmark
+import com.ayomidade.journal.android.ui.components.veloraHeaderGlow
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
+import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
@@ -109,6 +120,10 @@ fun HomeScreen(
     var showJumpToDate by remember { mutableStateOf(false) }
 
     val contentForJump = state as? HomeUiState.Content
+    val totalEntries = remember(contentForJump) {
+        contentForJump?.dayGroups?.sumOf { it.entries.size } ?: 0
+    }
+    val todayFullLabel = remember { CalendarDate.today().formatFull() }
     if (showJumpToDate && contentForJump != null) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = CalendarDate.today().toUtcStartOfDayMillis(),
@@ -159,6 +174,8 @@ fun HomeScreen(
                     .fillMaxHeight(),
             ) {
                 TimelineHeader(
+                    todayLabel = todayFullLabel,
+                    totalEntries = totalEntries,
                     showJumpToDate = contentForJump != null,
                     onJumpToDate = { showJumpToDate = true },
                     showLockAction = false,
@@ -216,6 +233,8 @@ fun HomeScreen(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             TimelineHeader(
+                todayLabel = todayFullLabel,
+                totalEntries = totalEntries,
                 showJumpToDate = contentForJump != null,
                 onJumpToDate = { showJumpToDate = true },
                 showLockAction = true,
@@ -260,50 +279,100 @@ internal fun findTimelineIndexForDate(
 
 @Composable
 private fun TimelineHeader(
+    todayLabel: String,
+    totalEntries: Int,
     showJumpToDate: Boolean,
     onJumpToDate: () -> Unit,
     showLockAction: Boolean,
     onLockNow: () -> Unit,
 ) {
-    Row(
+    val accents = LocalBrandAccents.current
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandMark(size = 34.dp, framed = true, decorative = true)
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+            .veloraHeaderGlow(
+                isDark = accents.isDark,
+                purple = accents.purple,
+                blue = accents.blue,
+                amber = accents.amber,
             )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showJumpToDate) {
-                IconButton(
-                    onClick = onJumpToDate,
-                    modifier = Modifier.testTag("home_jump_to_date_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Event,
-                        contentDescription = stringResource(R.string.timeline_jump_to_date_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VeloraEmblem(size = 30.dp, framed = true, decorative = true)
+                Spacer(modifier = Modifier.width(10.dp))
+                VeloraWordmark(
+                    fontSize = 15.sp,
+                    letterSpacing = 3.6.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showJumpToDate) {
+                    IconButton(
+                        onClick = onJumpToDate,
+                        modifier = Modifier.testTag("home_jump_to_date_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Event,
+                            contentDescription = stringResource(R.string.timeline_jump_to_date_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (showLockAction) {
+                    IconButton(
+                        onClick = onLockNow,
+                        modifier = Modifier.testTag("home_lock_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = stringResource(R.string.action_lock_now),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            if (showLockAction) {
-                IconButton(
-                    onClick = onLockNow,
-                    modifier = Modifier.testTag("home_lock_button"),
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.home_greeting),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = todayLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (totalEntries > 0) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = stringResource(R.string.action_lock_now),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(
+                        text = pluralStringResource(R.plurals.home_entry_count, totalEntries, totalEntries),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -345,7 +414,10 @@ private fun TimelineBody(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = if (isTwoPane) 28.dp else 96.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (state.pendingDraft != null) Arrangement.Top else Arrangement.Center,
             ) {
                 if (state.pendingDraft != null) {
                     DraftBannerCard(
@@ -353,54 +425,27 @@ private fun TimelineBody(
                         onResume = { onResumeDraft(state.pendingDraft) },
                         onDiscard = { onDiscardDraft(state.pendingDraft) },
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(32.dp))
                 }
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        modifier = Modifier.widthIn(max = 320.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        BrandMark(size = 64.dp, framed = true, decorative = true)
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Text(
-                            text = stringResource(R.string.home_empty_message),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("home_empty_text"),
-                        )
-                        if (!isTwoPane) {
-                            Spacer(modifier = Modifier.height(22.dp))
-                            Button(
+                VeloraEmptyState(
+                    illustration = VeloraIllustrationKind.EMPTY_JOURNAL,
+                    title = stringResource(R.string.home_empty_title),
+                    subtitle = stringResource(R.string.home_empty_message),
+                    illustrationSize = 176.dp,
+                    titleTestTag = "home_empty_text",
+                    action = if (!isTwoPane) {
+                        {
+                            VeloraGradientButton(
+                                text = stringResource(R.string.home_empty_cta),
                                 onClick = onNewEntry,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiary,
-                                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                                ),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("home_empty_cta_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.home_empty_cta),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                )
-                            }
+                                leadingIcon = Icons.Rounded.Edit,
+                                modifier = Modifier.testTag("home_empty_cta_button"),
+                            )
                         }
-                    }
-                }
+                    } else {
+                        null
+                    },
+                )
             }
         }
         is HomeUiState.Content -> {
@@ -486,7 +531,14 @@ private fun DayGroupHeader(
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.outlineVariant,
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
         )
     }
 }
@@ -500,21 +552,36 @@ private fun TimelineEntryCard(
     onTagClick: (String) -> Unit,
 ) {
     val accents = LocalBrandAccents.current
+    val reducedMotion = LocalReducedMotion.current
     val displayTitle = entry.title.ifBlank { stringResource(R.string.entry_untitled) }
     val moodLabel = stringResource(entry.mood.labelRes)
     val cardCd = stringResource(R.string.entry_card_cd, displayTitle, moodLabel)
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+    val cardColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
         } else {
             accents.pageSurface
         },
+        animationSpec = if (reducedMotion) snap() else spring(),
+        label = "entry_card_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = if (reducedMotion) snap() else spring(),
+        label = "entry_card_border",
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = cardColor,
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) accents.accentRibbon else MaterialTheme.colorScheme.outlineVariant,
+            color = borderColor,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -531,7 +598,7 @@ private fun TimelineEntryCard(
                     modifier = Modifier
                         .width(4.dp)
                         .fillMaxHeight()
-                        .background(accents.accentRibbon),
+                        .background(Brush.verticalGradient(accents.brandGradientColors)),
                 )
             }
             Column(
@@ -567,7 +634,7 @@ private fun TimelineEntryCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = entry.body,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = JournalPreviewBodyStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -602,9 +669,9 @@ private fun DraftBannerCard(
     val accents = LocalBrandAccents.current
     Surface(
         onClick = onResume,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, accents.accentRibbon.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_draft_banner"),
@@ -617,13 +684,13 @@ private fun DraftBannerCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accents.accentRibbon.copy(alpha = 0.28f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.EditNote,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -642,7 +709,7 @@ private fun DraftBannerCard(
                             ?: stringResource(R.string.home_draft_untitled)
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -653,7 +720,7 @@ private fun DraftBannerCard(
             ) {
                 Text(
                     text = stringResource(R.string.action_resume),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             IconButton(
@@ -663,7 +730,7 @@ private fun DraftBannerCard(
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(R.string.action_discard),
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }
@@ -679,49 +746,23 @@ private fun TwoPaneEmptyDetail(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.widthIn(max = 360.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            BrandMark(size = 56.dp, framed = true, decorative = true)
-            Spacer(modifier = Modifier.height(18.dp))
-            Text(
-                text = stringResource(
-                    if (hasEntries) R.string.home_select_entry_title else R.string.home_empty_title,
-                ),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(
-                    if (hasEntries) R.string.home_select_entry_subtitle else R.string.home_empty_message,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(22.dp))
-            Button(
-                onClick = onNewEntry,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("pane_new_entry_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+        VeloraEmptyState(
+            illustration = VeloraIllustrationKind.EMPTY_JOURNAL,
+            title = stringResource(
+                if (hasEntries) R.string.home_select_entry_title else R.string.home_empty_title,
+            ),
+            subtitle = stringResource(
+                if (hasEntries) R.string.home_select_entry_subtitle else R.string.home_empty_message,
+            ),
+            illustrationSize = 156.dp,
+            action = {
+                VeloraGradientButton(
+                    text = stringResource(R.string.action_write_entry),
+                    onClick = onNewEntry,
+                    leadingIcon = Icons.Rounded.Edit,
+                    modifier = Modifier.testTag("pane_new_entry_button"),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.action_write_entry))
-            }
-        }
+            },
+        )
     }
 }

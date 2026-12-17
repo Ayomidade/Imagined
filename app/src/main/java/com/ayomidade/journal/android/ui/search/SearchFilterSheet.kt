@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +51,8 @@ import com.ayomidade.journal.android.model.Mood
 import com.ayomidade.journal.android.model.SearchFilters
 import com.ayomidade.journal.android.model.TagMatchMode
 import com.ayomidade.journal.android.model.TagWithCount
+import com.ayomidade.journal.android.ui.components.VeloraGradientButton
+import com.ayomidade.journal.android.ui.components.calendarColor
 import com.ayomidade.journal.android.ui.components.icon
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
@@ -219,6 +220,7 @@ fun SearchFilterSheet(
                             Icon(
                                 imageVector = mood.icon(),
                                 contentDescription = null,
+                                tint = mood.calendarColor(),
                                 modifier = Modifier.size(16.dp),
                             )
                         },
@@ -252,6 +254,7 @@ fun SearchFilterSheet(
                             Icon(
                                 imageVector = mood.icon(),
                                 contentDescription = null,
+                                tint = mood.calendarColor(),
                                 modifier = Modifier.size(16.dp),
                             )
                         },
@@ -335,15 +338,14 @@ fun SearchFilterSheet(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            Button(
+            VeloraGradientButton(
+                text = stringResource(R.string.search_filters_done),
                 onClick = onDismiss,
+                minHeight = 50.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("filter_sheet_done"),
-            ) {
-                Text(stringResource(R.string.search_filters_done))
-            }
+            )
         }
     }
 }

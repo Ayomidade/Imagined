@@ -1,5 +1,8 @@
 package com.ayomidade.journal.android.ui.calendar
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,8 +35,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,8 +82,12 @@ import com.ayomidade.journal.android.model.formatMedium
 import com.ayomidade.journal.android.ui.components.CalendarMoodIndicator
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
+import com.ayomidade.journal.android.ui.components.VeloraEmptyState
+import com.ayomidade.journal.android.ui.components.VeloraGradientButton
+import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
+import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -401,7 +406,7 @@ private fun CalendarPagerCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = LocalBrandAccents.current.pageSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -537,18 +542,24 @@ private fun CalendarDayCell(
         }
     }
 
-    val containerColor = when {
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer
+    val reducedMotion = LocalReducedMotion.current
+    val targetContainer = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer
         count > 0 -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
     }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = if (reducedMotion) snap() else spring(),
+        label = "cal_day_bg",
+    )
     val border = when {
-        isSelected -> BorderStroke(1.5.dp, accents.accentRibbon)
-        isToday -> BorderStroke(1.dp, accents.accentRibbon)
+        isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        isToday -> BorderStroke(1.2.dp, accents.accentRibbon)
         else -> null
     }
     val textColor = when {
-        isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
+        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
         isToday -> accents.accentText
         isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.onSurface
@@ -653,58 +664,69 @@ private fun CalendarDayPanelHeader(
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         if (selectedDate == null) {
-            Text(
-                text = stringResource(R.string.calendar_select_day_prompt),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                VeloraEmptyState(
+                    illustration = VeloraIllustrationKind.EMPTY_CALENDAR,
+                    title = stringResource(R.string.calendar_select_day_prompt),
+                    illustrationSize = 116.dp,
+                )
+            }
             return
         }
 
         Text(
             text = selectedDate.formatFull(),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.testTag("calendar_selected_date_title"),
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = if (entryCount == 0) {
-                stringResource(R.string.calendar_no_entries_for_day)
-            } else {
-                pluralStringResource(R.plurals.calendar_day_entry_count, entryCount, entryCount)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        if (selectedDate <= today) {
-            Button(
-                onClick = { onWriteForDay(selectedDate) },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("calendar_write_for_day_button"),
+        if (entryCount == 0) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                VeloraEmptyState(
+                    illustration = VeloraIllustrationKind.EMPTY_CALENDAR,
+                    title = stringResource(R.string.calendar_no_entries_for_day),
+                    subtitle = if (selectedDate > today) {
+                        stringResource(R.string.calendar_future_day_hint)
+                    } else {
+                        null
+                    },
+                    illustrationSize = 108.dp,
+                    action = if (selectedDate <= today) {
+                        {
+                            VeloraGradientButton(
+                                text = stringResource(R.string.calendar_write_for_day),
+                                onClick = { onWriteForDay(selectedDate) },
+                                leadingIcon = Icons.Rounded.Edit,
+                                modifier = Modifier.testTag("calendar_write_for_day_button"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.calendar_write_for_day))
             }
         } else {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.calendar_future_day_hint),
+                text = pluralStringResource(R.plurals.calendar_day_entry_count, entryCount, entryCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            if (selectedDate <= today) {
+                VeloraGradientButton(
+                    text = stringResource(R.string.calendar_write_for_day),
+                    onClick = { onWriteForDay(selectedDate) },
+                    leadingIcon = Icons.Rounded.Edit,
+                    modifier = Modifier.testTag("calendar_write_for_day_button"),
+                )
+            }
         }
     }
 }
@@ -724,7 +746,7 @@ private fun CalendarEntryCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = accents.pageSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
@@ -760,7 +782,7 @@ private fun CalendarEntryCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = entry.body,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = JournalPreviewBodyStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -849,19 +871,19 @@ private fun MonthYearPickerDialog(
                                 onClick = { selectedMonth = monthNum },
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerLow
                                 },
                                 contentColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
                                 border = BorderStroke(
                                     width = if (isSelected) 1.5.dp else 1.dp,
                                     color = if (isSelected) {
-                                        LocalBrandAccents.current.accentRibbon
+                                        MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.outlineVariant
                                     },

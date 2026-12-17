@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -40,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,8 +85,11 @@ import com.ayomidade.journal.android.model.formatMedium
 import com.ayomidade.journal.android.search.SearchSnippet
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
+import com.ayomidade.journal.android.ui.components.VeloraEmptyState
+import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
+import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @Composable
@@ -179,11 +182,10 @@ fun SearchScreen(
                         modifier = Modifier.fillMaxSize().padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = stringResource(R.string.search_select_entry_prompt),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
+                        VeloraEmptyState(
+                            illustration = VeloraIllustrationKind.EMPTY_SEARCH_IDLE,
+                            title = stringResource(R.string.search_select_entry_prompt),
+                            illustrationSize = 136.dp,
                         )
                     }
                 }
@@ -281,7 +283,13 @@ private fun SearchListColumn(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(999.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = LocalBrandAccents.current.pageSurface,
+                focusedContainerColor = LocalBrandAccents.current.pageSurface,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
             modifier = Modifier
@@ -348,8 +356,8 @@ private fun SearchListColumn(
         when {
             !state.hasActiveCriteria -> {
                 SearchCenteredState(
-                    icon = Icons.Rounded.Search,
-                    message = stringResource(R.string.search_empty_prompt),
+                    illustration = VeloraIllustrationKind.EMPTY_SEARCH_IDLE,
+                    title = stringResource(R.string.search_empty_prompt),
                     testTag = "search_empty_prompt",
                 )
             }
@@ -368,8 +376,9 @@ private fun SearchListColumn(
             }
             state.results.isEmpty() -> {
                 SearchCenteredState(
-                    icon = Icons.Outlined.SearchOff,
-                    message = stringResource(R.string.search_no_results),
+                    illustration = VeloraIllustrationKind.EMPTY_SEARCH_NONE,
+                    title = stringResource(R.string.search_no_results),
+                    subtitle = stringResource(R.string.search_no_results_subtitle),
                     testTag = "search_no_results",
                     actionLabel = if (!state.filters.isEmpty) stringResource(R.string.search_clear_all) else null,
                     onAction = onClearAll,
@@ -602,15 +611,15 @@ private fun SearchResultCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
         } else {
             accents.pageSurface
         },
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) accents.accentRibbon else MaterialTheme.colorScheme.outlineVariant,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -660,7 +669,7 @@ private fun SearchResultCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = bodyAnnotated,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = JournalPreviewBodyStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -706,9 +715,10 @@ private fun buildHighlightedString(
 
 @Composable
 private fun SearchCenteredState(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    message: String,
+    illustration: VeloraIllustrationKind,
+    title: String,
     testTag: String,
+    subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
@@ -716,33 +726,24 @@ private fun SearchCenteredState(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.widthIn(max = 320.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(40.dp),
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(testTag),
-            )
-            if (actionLabel != null && onAction != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(
-                    onClick = onAction,
-                    modifier = Modifier.testTag("search_empty_clear_button"),
-                ) {
-                    Text(actionLabel)
+        VeloraEmptyState(
+            illustration = illustration,
+            title = title,
+            subtitle = subtitle,
+            illustrationSize = 148.dp,
+            titleTestTag = testTag,
+            action = if (actionLabel != null && onAction != null) {
+                {
+                    TextButton(
+                        onClick = onAction,
+                        modifier = Modifier.testTag("search_empty_clear_button"),
+                    ) {
+                        Text(actionLabel)
+                    }
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
     }
 }

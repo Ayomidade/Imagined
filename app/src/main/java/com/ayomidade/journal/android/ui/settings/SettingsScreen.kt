@@ -54,12 +54,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.BuildConfig
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.model.WeekStart
 import com.ayomidade.journal.android.security.BiometricAvailability
+import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
+import com.ayomidade.journal.android.ui.components.VeloraWordmark
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -234,6 +237,38 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(title = stringResource(R.string.settings_section_about)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        VeloraPortraitAvatar(
+                            size = 54.dp,
+                            showGlowRing = true,
+                            decorative = true,
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            VeloraWordmark(
+                                fontSize = 17.sp,
+                                letterSpacing = 3.4.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = stringResource(R.string.brand_tagline),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.brand_privacy_line),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalBrandAccents.current.accentText,
+                            )
+                        }
+                    }
+                    SettingsDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

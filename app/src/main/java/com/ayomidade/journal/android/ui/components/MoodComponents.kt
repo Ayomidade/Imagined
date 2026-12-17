@@ -1,5 +1,10 @@
 package com.ayomidade.journal.android.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -42,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.model.Mood
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
+import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import com.ayomidade.journal.android.ui.theme.MoodBrightDark
 import com.ayomidade.journal.android.ui.theme.MoodBrightLight
 import com.ayomidade.journal.android.ui.theme.MoodGoodDark
@@ -110,21 +118,26 @@ fun MoodBadge(
 ) {
     val label = stringResource(mood.labelRes)
     val cd = stringResource(R.string.mood_option_cd, label)
-    val containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
-    val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tone = mood.calendarColor()
+    val containerColor = tone.copy(alpha = if (isDark) 0.18f else 0.13f)
+    val borderColor = tone.copy(alpha = if (isDark) 0.36f else 0.28f)
+    val contentColor = if (isDark) tone else MaterialTheme.colorScheme.onSurface
     Surface(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = cd },
         shape = RoundedCornerShape(999.dp),
         color = containerColor,
         contentColor = contentColor,
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (showLabel) 10.dp else 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = if (showLabel) 10.dp else 7.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = mood.icon(),
                 contentDescription = null,
+                tint = tone,
                 modifier = Modifier.size(16.dp),
             )
             if (showLabel) {
@@ -146,6 +159,8 @@ fun MoodPicker(
     onSelect: (Mood) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -155,26 +170,46 @@ fun MoodPicker(
             val isSelected = mood == selectedMood
             val label = stringResource(mood.labelRes)
             val cd = stringResource(R.string.mood_option_cd, label)
-            Surface(
-                onClick = { onSelect(mood) },
-                shape = RoundedCornerShape(14.dp),
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.secondaryContainer
+            val tone = mood.calendarColor()
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    tone.copy(alpha = if (isDark) 0.24f else 0.16f)
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
+                animationSpec = if (reducedMotion) snap() else spring(),
+                label = "mood_bg_${mood.value}",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    tone
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                animationSpec = if (reducedMotion) snap() else spring(),
+                label = "mood_border_${mood.value}",
+            )
+            val iconScale by animateFloatAsState(
+                targetValue = if (isSelected && !reducedMotion) 1.12f else 1f,
+                animationSpec = if (reducedMotion) {
+                    snap()
+                } else {
+                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                },
+                label = "mood_scale_${mood.value}",
+            )
+            Surface(
+                onClick = { onSelect(mood) },
+                shape = RoundedCornerShape(16.dp),
+                color = containerColor,
                 contentColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
+                    if (isDark) tone else MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 border = BorderStroke(
                     width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    },
+                    color = borderColor,
                 ),
                 modifier = Modifier
                     .testTag("mood_option_${mood.value}")
@@ -192,7 +227,13 @@ fun MoodPicker(
                     Icon(
                         imageVector = mood.icon(),
                         contentDescription = null,
-                        modifier = Modifier.size(26.dp),
+                        tint = if (isSelected) tone else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
                     )
                     Text(
                         text = label,

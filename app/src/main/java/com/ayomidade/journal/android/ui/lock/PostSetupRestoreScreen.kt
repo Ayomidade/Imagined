@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,11 +33,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.ui.components.BrandMark
-import com.ayomidade.journal.android.ui.theme.BrandAmber
-import com.ayomidade.journal.android.ui.theme.BrandCream
-import com.ayomidade.journal.android.ui.theme.BrandInk
-import com.ayomidade.journal.android.ui.theme.CreamMuted
+import com.ayomidade.journal.android.ui.components.VeloraGradientButton
 import com.ayomidade.journal.android.ui.theme.OutlineDark
+import com.ayomidade.journal.android.ui.theme.VeloraTextDark
+import com.ayomidade.journal.android.ui.theme.VeloraTextMutedDark
 
 @Composable
 fun PostSetupRestoreScreen(
@@ -67,41 +65,31 @@ fun PostSetupRestoreScreen(
             Text(
                 text = stringResource(R.string.post_setup_title),
                 style = MaterialTheme.typography.headlineLarge,
-                color = BrandCream,
+                color = VeloraTextDark,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.post_setup_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = CreamMuted,
+                color = VeloraTextMutedDark,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(36.dp))
-            Button(
+            VeloraGradientButton(
+                text = stringResource(R.string.post_setup_start_writing),
                 onClick = onStartWriting,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BrandAmber,
-                    contentColor = BrandInk,
-                ),
+                minHeight = 54.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 54.dp)
                     .testTag("post_setup_start_writing_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.post_setup_start_writing),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(vertical = 4.dp),
-                )
-            }
+            )
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(
                 onClick = onRestoreFromBackup,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, OutlineDark),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCream),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = VeloraTextDark),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 54.dp)
@@ -123,7 +111,7 @@ fun PostSetupRestoreScreen(
             Text(
                 text = stringResource(R.string.post_setup_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = CreamMuted,
+                color = VeloraTextMutedDark,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))

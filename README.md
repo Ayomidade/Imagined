@@ -1,6 +1,8 @@
-# Ayomidade
+# VELORA
 
-Ayomidade is a private, single-user, offline personal journal for Android written in Kotlin and Jetpack Compose (Material 3). It has no backend, no account system, and no internet permission. All entries are stored locally in a SQLCipher-encrypted Room database, and the app is protected by a 6-digit PIN and optional biometric unlock.
+VELORA is a private, single-user, offline personal journal for Android written in Kotlin and Jetpack Compose (Material 3). It has no backend, no account system, and no internet permission. All entries are stored locally in a SQLCipher-encrypted Room database, and the app is protected by a 6-digit PIN and optional biometric unlock.
+
+Note: VELORA was formerly named Ayomidade. The Android package name and application ID (`com.ayomidade.journal.android`), local database filename, and keystore filename conventions remain unchanged for upgrade compatibility.
 
 ## Requirements
 
@@ -36,12 +38,12 @@ The debug APK is written to `app/build/outputs/apk/debug/`.
 
 ## Backups and restore
 
-Because Ayomidade has no account system, no backend, and Android Auto Backup disabled, your journal lives only on your phone unless you back it up. Open **Settings > Backup and restore** to create a single `.journalbackup` file that you can save anywhere (such as cloud storage, a USB drive, or another app via Share).
+Because VELORA has no account system, no backend, and Android Auto Backup disabled, your journal lives only on your phone unless you back it up. Open **Settings > Backup and restore** to create a single `.journalbackup` file that you can save anywhere (such as cloud storage, a USB drive, or another app via Share).
 
 - **Portable and encrypted (format v2):** Each backup starts with a small plain header containing only format and key-derivation parameters (nothing about your entries). Everything after the header is a ZIP archive (containing `manifest.json`, `data.json`, and an `attachments/` folder holding active entry media stored without recompression and verified by SHA-256) encrypted in 1 MB chunks with AES-256-GCM. Every chunk is authenticated so tampering, reordering, or truncation is rejected. Format v1 backups without media continue to restore cleanly.
-- **No recovery for forgotten passphrases:** The encryption key is derived solely from the passphrase you choose (using `PBKDF2WithHmacSHA256` with 600,000 iterations and a random 16-byte salt). Ayomidade never stores your backup passphrase, never ties backups to the Android Keystore, and never sends anything to a server. If you forget the passphrase, the backup file cannot be opened by anyone. There is no recovery.
+- **No recovery for forgotten passphrases:** The encryption key is derived solely from the passphrase you choose (using `PBKDF2WithHmacSHA256` with 600,000 iterations and a random 16-byte salt). VELORA never stores your backup passphrase, never ties backups to the Android Keystore, and never sends anything to a server. If you forget the passphrase, the backup file cannot be opened by anyone. There is no recovery.
 - **Never exported:** PIN hashes, salts, lockout state, Keystore keys, the database encryption key, the media encryption key, and security settings (biometric and screenshot preferences) are excluded from backups.
-- **Restoring safely:** Before applying a restore, Ayomidade verifies the file, stages media into an encrypted temporary directory (never touching your current files yet), and shows a preview (entry count, tag count, attachment count and size, and date range). You can choose **Merge** (matches by UUID, adds missing entries and attachments, keeps the newer `updatedAt`, never deletes) or **Replace everything** (requires typing `REPLACE` and automatically saves an encrypted safety copy of your entries and media on this device so you can undo the replace once, or delete the safety copy from Settings to free space).
+- **Restoring safely:** Before applying a restore, VELORA verifies the file, stages media into an encrypted temporary directory (never touching your current files yet), and shows a preview (entry count, tag count, attachment count and size, and date range). You can choose **Merge** (matches by UUID, adds missing entries and attachments, keeps the newer `updatedAt`, never deletes) or **Replace everything** (requires typing `REPLACE` and automatically saves an encrypted safety copy of your entries and media on this device so you can undo the replace once, or delete the safety copy from Settings to free space).
 
 ## Photos and voice notes
 
@@ -49,7 +51,7 @@ Each entry can hold up to 6 attachments (photos and voice notes combined). Photo
 
 - **Permissions:** Photos from the library use the Android system photo picker (no storage permission). Taking a photo launches the system camera app via `FileProvider` into a private cache file (no `CAMERA` permission). Only `RECORD_AUDIO` is requested, on first tap to record a voice note.
 - **Encrypted at rest:** Media files and thumbnails live in app-private `noBackupFilesDir` (excluded from Auto Backup and media scanners). They are encrypted in 64 KB AES-256-GCM chunks using a random 256-bit media key wrapped by the Android Keystore, with per-chunk nonces and AAD binding each chunk to its file UUID, role (media or thumbnail), and offset. Voice notes stream directly through a custom `MediaDataSource` with no plaintext copy written to disk, and thumbnails are held only in an in-memory LRU cache that is cleared whenever the app goes to the background or locks. The full-screen photo viewer has no share or export action.
-- **Temporary capture files:** Because Android's system camera and `MediaRecorder` write to a file path, Ayomidade writes captures only into app-private `cacheDir/camera_temp/` (shared with the chosen camera app via a temporary URI grant) and `cacheDir/audio_temp/` (not exported via `FileProvider`). Immediately after encrypting the attachment (or on cancel, failure, and cold app launch), these files are overwritten with zeroes and deleted. On modern flash storage, wear leveling means overwriting is best-effort and cannot guarantee physical erasure of prior flash blocks.
+- **Temporary capture files:** Because Android's system camera and `MediaRecorder` write to a file path, VELORA writes captures only into app-private `cacheDir/camera_temp/` (shared with the chosen camera app via a temporary URI grant) and `cacheDir/audio_temp/` (not exported via `FileProvider`). Immediately after encrypting the attachment (or on cancel, failure, and cold app launch), these files are overwritten with zeroes and deleted. On modern flash storage, wear leveling means overwriting is best-effort and cannot guarantee physical erasure of prior flash blocks.
 
 ## Calendar, search, and tags
 
@@ -61,7 +63,7 @@ Each entry can hold up to 6 attachments (photos and voice notes combined). Photo
 
 GitHub Actions (`.github/workflows/android.yml`) runs automatically on every push and pull request using JDK 17. It caches Gradle and Robolectric SDK jars, runs `:app:lintDebug`, `:app:testDebugUnitTest`, and `:app:assembleDebug`, and uploads the debug APK as the `debug-apk` artifact.
 
-> **Important warning:** You must use the exact same release keystore for every release of Ayomidade and back it up safely (for example in a password manager and an encrypted offline backup). Because Android ties app upgrades and private app storage to the signing certificate, losing this keystore or signing a future build with a different key prevents installing updates and forces an uninstall, which permanently erases all journal entries stored on the device. Never commit a keystore or its passwords to Git.
+> **Important warning:** You must use the exact same release keystore for every release of VELORA and back it up safely (for example in a password manager and an encrypted offline backup). Because Android ties app upgrades and private app storage to the signing certificate, losing this keystore or signing a future build with a different key prevents installing updates and forces an uninstall, which permanently erases all journal entries stored on the device. Never commit a keystore or its passwords to Git.
 
 ### 1. Create the release keystore once
 

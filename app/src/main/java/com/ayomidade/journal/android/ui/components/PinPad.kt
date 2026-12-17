@@ -2,12 +2,15 @@ package com.ayomidade.journal.android.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -97,9 +101,22 @@ fun PinDotsIndicator(
                 filled -> filledColor
                 else -> emptyBorderColor
             }
+            val dotScale by animateFloatAsState(
+                targetValue = if (filled && !reducedMotion) 1.15f else 1f,
+                animationSpec = if (reducedMotion) {
+                    snap()
+                } else {
+                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                },
+                label = "pin_dot_scale_$index",
+            )
             Box(
                 modifier = Modifier
                     .size(16.dp)
+                    .graphicsLayer {
+                        scaleX = dotScale
+                        scaleY = dotScale
+                    }
                     .clip(CircleShape)
                     .background(dotColor)
                     .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
@@ -227,15 +244,19 @@ private fun DigitKey(
 ) {
     val label = digit.toString()
     val cd = stringResource(R.string.pin_digit_cd, label)
+    val reducedMotion = LocalReducedMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         shape = CircleShape,
         color = if (enabled) containerColor else containerColor.copy(alpha = 0.45f),
         contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
-        border = BorderStroke(1.dp, borderColor.copy(alpha = if (enabled) 0.7f else 0.3f)),
+        border = BorderStroke(1.dp, borderColor.copy(alpha = if (enabled) 0.8f else 0.3f)),
         modifier = Modifier
             .size(size)
+            .veloraPressScale(interactionSource, reducedMotion, pressedScale = 0.93f)
             .testTag("pin_key_$digit")
             .semantics { contentDescription = cd },
     ) {

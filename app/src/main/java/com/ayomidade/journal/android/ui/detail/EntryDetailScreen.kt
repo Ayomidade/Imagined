@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -60,6 +61,8 @@ import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.model.formatRelativeDateTime
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
+import com.ayomidade.journal.android.ui.components.VeloraEmptyState
+import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.media.PhotoAttachmentGrid
 import com.ayomidade.journal.android.ui.media.VoiceNotePlayerRow
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
@@ -191,10 +194,10 @@ fun EntryDetailScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 EntryDetailUiState.NotFound -> {
-                    Text(
-                        text = stringResource(R.string.detail_not_found),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    VeloraEmptyState(
+                        illustration = VeloraIllustrationKind.EMPTY_JOURNAL,
+                        title = stringResource(R.string.detail_not_found),
+                        illustrationSize = 132.dp,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
                 }
@@ -320,10 +323,10 @@ fun EntryDetailPane(
             Spacer(modifier = Modifier.height(14.dp))
             Box(
                 modifier = Modifier
-                    .width(40.dp)
+                    .width(52.dp)
                     .height(3.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(accents.accentRibbon),
+                    .background(Brush.horizontalGradient(accents.expressiveRuleColors)),
             )
             Spacer(modifier = Modifier.height(20.dp))
 
