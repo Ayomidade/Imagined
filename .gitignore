@@ -1,0 +1,37 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+**/build/
+/captures
+.externalNativeBuild
+.cxx
+.env
+.android-preview/
+.build-outputs/
+
+# Build outputs
+*.apk
+*.ap_
+*.aab
+
+# Keystores and signing material
+*.jks
+*.keystore
+*.keystore.base64
+*.p12
+*.pfx
+debug.keystore
+debug.keystore.base64
+
+# Keep the Gradle wrapper jar tracked
+!gradle/wrapper/gradle-wrapper.jar

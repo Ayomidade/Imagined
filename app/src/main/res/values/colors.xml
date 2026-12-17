@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_ink">#FF1B2A41</color>
+    <color name="brand_amber">#FFF2B84B</color>
+    <color name="brand_cream">#FFF6EFE0</color>
+    <color name="brand_page">#FFFBF7EC</color>
+    <color name="brand_line_grey">#FF7C8490</color>
+</resources>

@@ -1,0 +1,143 @@
+package com.ayomidade.journal.android.data.local
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Fts4
+import androidx.room.FtsOptions
+import androidx.room.Index
+import androidx.room.Junction
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+
+@Entity(
+    tableName = "entries",
+    indices = [
+        Index(value = ["entryDate"]),
+        Index(value = ["mood"]),
+    ],
+)
+data class EntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val body: String,
+    val mood: Int,
+    /** Plain calendar date stored as ISO yyyy-MM-dd, not derived from a timestamp. */
+    val entryDate: String,
+    /** UTC epoch milliseconds. */
+    val createdAt: Long,
+    /** UTC epoch milliseconds. */
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "tags",
+    indices = [
+        Index(value = ["normalizedName"], unique = true),
+    ],
+)
+data class TagEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val normalizedName: String,
+)
+
+@Entity(
+    tableName = "entry_tags",
+    primaryKeys = ["entryId", "tagId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = EntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TagEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["entryId"]),
+        Index(value = ["tagId"]),
+    ],
+)
+data class EntryTagCrossRef(
+    val entryId: Long,
+    val tagId: Long,
+)
+
+/**
+ * Created in Phase 1 and populated in Phase 2 (photo and audio attachments).
+ */
+@Entity(
+    tableName = "attachments",
+    foreignKeys = [
+        ForeignKey(
+            entity = EntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["entryId"]),
+    ],
+)
+data class AttachmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val entryId: Long,
+    /** Stored as "photo" or "audio". */
+    val type: String,
+    val filePath: String,
+    val sizeBytes: Long,
+    val durationMs: Long?,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "drafts")
+data class DraftEntity(
+    /** 0 for a new unsaved entry, or the entry's id for an unsaved edit. */
+    @PrimaryKey val key: Long,
+    val entryId: Long?,
+    val title: String,
+    val body: String,
+    val mood: Int,
+    /** Plain calendar date stored as ISO yyyy-MM-dd. */
+    val entryDate: String,
+    /** Unit-separator (\u001F) delimited tag names so commas and spaces remain intact. */
+    val tagsSerialized: String,
+    val updatedAt: Long,
+)
+
+/**
+ * Standalone FTS4 index over title, body, and space-joined tag names.
+ * rowid mirrors entries.id and is kept strictly in sync inside database transactions.
+ */
+@Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "entries_fts")
+data class EntryFtsEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "rowid")
+    val rowId: Long,
+    val title: String,
+    val body: String,
+    val tags: String,
+)
+
+data class EntryWithTags(
+    @Embedded val entry: EntryEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "id",
+        associateBy = Junction(
+            value = EntryTagCrossRef::class,
+            parentColumn = "entryId",
+            entityColumn = "tagId",
+        ),
+    )
+    val tags: List<TagEntity>,
+)

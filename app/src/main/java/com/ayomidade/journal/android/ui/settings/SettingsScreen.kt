@@ -1,0 +1,493 @@
+package com.ayomidade.journal.android.ui.settings
+
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.ayomidade.journal.android.BuildConfig
+import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.model.ThemeMode
+import com.ayomidade.journal.android.model.UserSettings
+import com.ayomidade.journal.android.security.BiometricAvailability
+import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    settings: UserSettings,
+    biometricAvailability: BiometricAvailability,
+    isWideLayout: Boolean,
+    onToggleBiometric: (Boolean) -> Unit,
+    onChangePin: () -> Unit,
+    onToggleAllowScreenshots: (Boolean) -> Unit,
+    onLockNow: () -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val biometricEnabledControl = biometricAvailability == BiometricAvailability.AVAILABLE
+    val biometricSubtitle = when (biometricAvailability) {
+        BiometricAvailability.AVAILABLE -> stringResource(R.string.settings_biometric_subtitle)
+        BiometricAvailability.NONE_ENROLLED -> stringResource(R.string.settings_biometric_none_enrolled)
+        BiometricAvailability.UNAVAILABLE -> stringResource(R.string.settings_biometric_unavailable)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .statusBarsPadding()
+                .testTag("settings_list"),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 18.dp,
+                bottom = if (isWideLayout) 36.dp else 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+
+            item {
+                SettingsSection(title = stringResource(R.string.settings_section_privacy)) {
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Fingerprint,
+                        title = stringResource(R.string.settings_biometric_title),
+                        subtitle = biometricSubtitle,
+                        checked = settings.biometricEnabled && biometricEnabledControl,
+                        enabled = biometricEnabledControl,
+                        onCheckedChange = onToggleBiometric,
+                        testTag = "settings_biometric_switch",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Password,
+                        title = stringResource(R.string.settings_change_pin_title),
+                        subtitle = stringResource(R.string.settings_change_pin_subtitle),
+                        onClick = onChangePin,
+                        testTag = "settings_change_pin_row",
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Screenshot,
+                        title = stringResource(R.string.settings_screenshots_title),
+                        subtitle = stringResource(
+                            if (settings.allowScreenshots) {
+                                R.string.settings_screenshots_subtitle_on
+                            } else {
+                                R.string.settings_screenshots_subtitle_off
+                            },
+                        ),
+                        checked = settings.allowScreenshots,
+                        enabled = true,
+                        onCheckedChange = onToggleAllowScreenshots,
+                        testTag = "settings_screenshots_switch",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Lock,
+                        title = stringResource(R.string.settings_lock_now_title),
+                        subtitle = stringResource(R.string.settings_lock_now_subtitle),
+                        onClick = onLockNow,
+                        testTag = "settings_lock_now_row",
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(title = stringResource(R.string.settings_section_appearance)) {
+                    ThemePickerRow(
+                        selected = settings.themeMode,
+                        onSelect = onSelectThemeMode,
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Palette,
+                        title = stringResource(R.string.settings_dynamic_color_title),
+                        subtitle = stringResource(
+                            if (dynamicSupported) {
+                                R.string.settings_dynamic_color_subtitle
+                            } else {
+                                R.string.settings_dynamic_color_unavailable
+                            },
+                        ),
+                        checked = settings.dynamicColor && dynamicSupported,
+                        enabled = dynamicSupported,
+                        onCheckedChange = onToggleDynamicColor,
+                        testTag = "settings_dynamic_color_switch",
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(title = stringResource(R.string.settings_section_coming_soon)) {
+                    SettingsPlaceholderRow(
+                        icon = Icons.Outlined.Backup,
+                        title = stringResource(R.string.settings_coming_backup_title),
+                        subtitle = stringResource(R.string.settings_coming_backup_subtitle),
+                        testTag = "settings_placeholder_backup",
+                    )
+                    SettingsDivider()
+                    SettingsPlaceholderRow(
+                        icon = Icons.Outlined.PhotoLibrary,
+                        title = stringResource(R.string.settings_coming_photos_title),
+                        subtitle = stringResource(R.string.settings_coming_photos_subtitle),
+                        testTag = "settings_placeholder_photos",
+                    )
+                    SettingsDivider()
+                    SettingsPlaceholderRow(
+                        icon = Icons.Outlined.Mic,
+                        title = stringResource(R.string.settings_coming_voice_title),
+                        subtitle = stringResource(R.string.settings_coming_voice_subtitle),
+                        testTag = "settings_placeholder_voice",
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(title = stringResource(R.string.settings_section_about)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudOff,
+                            contentDescription = null,
+                            tint = LocalBrandAccents.current.accentText,
+                            modifier = Modifier.padding(top = 2.dp).size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_about_offline_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_about_offline_subtitle,
+                                    BuildConfig.VERSION_NAME,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = LocalBrandAccents.current.accentText,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = LocalBrandAccents.current.pageSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant,
+        modifier = Modifier.padding(start = 52.dp),
+    )
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .alpha(if (enabled) 1f else 0.55f)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsPlaceholderRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .alpha(0.55f)
+            .semantics(mergeDescendants = true) { disabled() }
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_coming_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePickerRow(
+    selected: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+) {
+    val options = listOf(
+        ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
+        ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
+        ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
+    )
+    val highFontScale = LocalDensity.current.fontScale >= 1.45f
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.DarkMode,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.settings_theme_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        if (highFontScale) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for ((mode, label) in options) {
+                    FilterChip(
+                        selected = mode == selected,
+                        onClick = { onSelect(mode) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
+                    )
+                }
+            }
+        } else {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, (mode, label) ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                        onClick = { onSelect(mode) },
+                        selected = mode == selected,
+                        modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
+                    ) {
+                        Text(label, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}

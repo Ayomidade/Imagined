@@ -1,0 +1,6 @@
+{
+  "name": "Ayomidade",
+  "description": "A calm, private, offline personal journal stored and encrypted on your device.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,170 @@
+<resources>
+    <string name="app_name">Ayomidade</string>
+    <string name="brand_mark_cd">Ayomidade journal mark</string>
+
+    <!-- Navigation -->
+    <string name="nav_journal">Journal</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_back">Go back</string>
+    <string name="action_close">Close</string>
+    <string name="action_save">Save</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_write_entry">Write a new entry</string>
+    <string name="action_lock_now">Lock journal</string>
+    <string name="action_add">Add</string>
+    <string name="action_ok">OK</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">A quiet place for your thoughts</string>
+    <string name="onboarding_subtitle">Ayomidade is a private journal made for one person. No account, no cloud, and no internet connection.</string>
+    <string name="onboarding_point_offline_title">Stays on your device</string>
+    <string name="onboarding_point_offline_body">Every entry is stored locally and encrypted at rest on this phone.</string>
+    <string name="onboarding_point_private_title">Protected by your PIN</string>
+    <string name="onboarding_point_private_body">Only you can open it. Your journal locks whenever you step away.</string>
+    <string name="onboarding_point_no_tracking_title">Calm and yours alone</string>
+    <string name="onboarding_point_no_tracking_body">No ads, no analytics, and nothing shared with anyone else.</string>
+    <string name="onboarding_cta">Set up your PIN</string>
+
+    <!-- PIN Setup -->
+    <string name="pin_setup_create_title">Create a 6-digit PIN</string>
+    <string name="pin_setup_create_subtitle">You will use this PIN to open your journal. Keep it somewhere you will remember.</string>
+    <string name="pin_setup_confirm_title">Confirm your PIN</string>
+    <string name="pin_setup_confirm_subtitle">Enter the same 6 digits once more.</string>
+    <string name="pin_setup_mismatch">Those PINs do not match. Try again.</string>
+    <string name="pin_setup_saving">Securing your journal...</string>
+    <string name="pin_setup_start_over">Start over</string>
+
+    <!-- Change PIN -->
+    <string name="change_pin_current_title">Enter current PIN</string>
+    <string name="change_pin_current_subtitle">Confirm it is you before choosing a new PIN.</string>
+    <string name="change_pin_new_title">Choose a new 6-digit PIN</string>
+    <string name="change_pin_new_subtitle">Pick six digits you can remember easily.</string>
+    <string name="change_pin_confirm_title">Confirm new PIN</string>
+    <string name="change_pin_confirm_subtitle">Enter your new 6 digits again.</string>
+    <string name="change_pin_same_error">Choose a different PIN from your current one.</string>
+    <string name="change_pin_success">PIN updated.</string>
+
+    <!-- Lock Screen -->
+    <string name="lock_title">Your journal is locked.</string>
+    <string name="lock_subtitle">Enter your 6-digit PIN to continue.</string>
+    <string name="lock_wrong_pin">That PIN is not right. Try again.</string>
+    <string name="lock_attempts_remaining">%1$d tries left before a short wait.</string>
+    <string name="lock_attempt_one_remaining">1 try left before a short wait.</string>
+    <string name="lock_out_title">Too many tries</string>
+    <string name="lock_out_message">Wait %1$s before trying again.</string>
+    <string name="lock_checking">Checking PIN...</string>
+    <string name="lock_use_biometric">Use biometric unlock</string>
+    <string name="lock_biometric_title">Unlock Ayomidade</string>
+    <string name="lock_biometric_subtitle">Verify your identity to open your journal</string>
+    <string name="lock_biometric_negative">Use PIN</string>
+    <string name="lock_biometric_enable_title">Enable biometric unlock</string>
+    <string name="lock_biometric_enable_subtitle">Confirm your identity to turn this on</string>
+
+    <!-- PIN Pad Accessibility -->
+    <string name="pin_dots_cd">%1$d of %2$d digits entered</string>
+    <string name="pin_digit_cd">Digit %1$s</string>
+    <string name="pin_backspace_cd">Delete last digit</string>
+    <string name="pin_biometric_cd">Unlock with biometrics</string>
+
+    <!-- Home Timeline -->
+    <string name="home_empty_title">Nothing here yet.</string>
+    <string name="home_empty_message">Nothing here yet. Write the first line of your day.</string>
+    <string name="home_empty_cta">Write first entry</string>
+    <string name="home_loading_cd">Loading your journal entries</string>
+    <string name="home_draft_label">Unfinished draft</string>
+    <string name="home_draft_editing_label">Unfinished edit</string>
+    <string name="home_draft_untitled">Untitled draft</string>
+    <string name="home_select_entry_title">Choose an entry to read</string>
+    <string name="home_select_entry_subtitle">Pick a day from your timeline, or start a fresh page.</string>
+    <string name="entry_untitled">Untitled</string>
+    <string name="entry_deleted_snackbar">Entry deleted.</string>
+    <string name="draft_saved_snackbar">Draft saved.</string>
+    <string name="entry_card_cd">Entry: %1$s. Mood: %2$s.</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+
+    <!-- Moods -->
+    <string name="mood_label">Mood</string>
+    <string name="mood_rough">Rough</string>
+    <string name="mood_low">Low</string>
+    <string name="mood_steady">Steady</string>
+    <string name="mood_good">Good</string>
+    <string name="mood_bright">Bright</string>
+    <string name="mood_option_cd">Mood: %1$s</string>
+
+    <!-- Entry Detail -->
+    <string name="detail_title">Entry</string>
+    <string name="detail_delete_title">Delete this entry?</string>
+    <string name="detail_delete_message">You can undo right away from the message at the bottom.</string>
+    <string name="detail_not_found">This entry is no longer here.</string>
+    <string name="detail_updated_at">Updated %1$s</string>
+
+    <!-- Entry Editor -->
+    <string name="editor_new_title">New entry</string>
+    <string name="editor_edit_title">Edit entry</string>
+    <string name="editor_title_placeholder">Title (optional)</string>
+    <string name="editor_body_placeholder">Start writing...</string>
+    <string name="editor_pick_date_cd">Entry date: %1$s. Tap to change.</string>
+    <string name="editor_status_saving">Saving...</string>
+    <string name="editor_status_saved">Saved</string>
+    <string name="editor_status_draft_restored">Draft restored</string>
+    <string name="editor_empty_save_hint">Write a title or a line before saving.</string>
+    <string name="editor_tags_label">Tags</string>
+    <string name="editor_tags_placeholder">Add a tag</string>
+    <string name="editor_tag_add_cd">Add tag</string>
+    <string name="editor_tag_remove_cd">Remove tag %1$s</string>
+    <string name="editor_tag_suggestion_cd">Add suggested tag %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_privacy">Privacy and lock</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_coming_soon">Coming in later phases</string>
+    <string name="settings_section_about">About</string>
+
+    <string name="settings_biometric_title">Biometric unlock</string>
+    <string name="settings_biometric_subtitle">Open with fingerprint or face. Your PIN always works.</string>
+    <string name="settings_biometric_none_enrolled">No biometric is set up on this device yet.</string>
+    <string name="settings_biometric_unavailable">Biometric unlock is not available on this device.</string>
+
+    <string name="settings_change_pin_title">Change PIN</string>
+    <string name="settings_change_pin_subtitle">Update your 6-digit journal PIN.</string>
+
+    <string name="settings_screenshots_title">Allow screenshots</string>
+    <string name="settings_screenshots_subtitle_off">Screenshots and recent-app previews are hidden.</string>
+    <string name="settings_screenshots_subtitle_on">Screenshots and recent-app previews are allowed.</string>
+
+    <string name="settings_lock_now_title">Lock journal now</string>
+    <string name="settings_lock_now_subtitle">Return to the PIN screen right away.</string>
+
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+
+    <string name="settings_dynamic_color_title">Dynamic color</string>
+    <string name="settings_dynamic_color_subtitle">Match colors to your wallpaper instead of ink and cream.</string>
+    <string name="settings_dynamic_color_unavailable">Requires Android 12 or newer.</string>
+
+    <string name="settings_coming_backup_title">Encrypted backup</string>
+    <string name="settings_coming_backup_subtitle">Save and restore an encrypted file in a later update.</string>
+    <string name="settings_coming_photos_title">Photos</string>
+    <string name="settings_coming_photos_subtitle">Attach private photos to entries in a later update.</string>
+    <string name="settings_coming_voice_title">Voice notes</string>
+    <string name="settings_coming_voice_subtitle">Record private audio notes in a later update.</string>
+    <string name="settings_coming_badge">Soon</string>
+
+    <string name="settings_about_offline_title">Fully offline</string>
+    <string name="settings_about_offline_subtitle">Version %1$s. No internet permission. Database encrypted on this device.</string>
+
+    <!-- Duration formatting -->
+    <string name="duration_seconds">%1$ds</string>
+    <string name="duration_minutes">%1$dm</string>
+    <string name="duration_minutes_seconds">%1$dm %2$ds</string>
+</resources>

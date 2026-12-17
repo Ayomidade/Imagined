@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Single monochrome page silhouette with bookmark ribbon and three lines cut out via evenOdd -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M38,27 H70 A5,5 0 0,1 75,32 V76 A5,5 0 0,1 70,81 H38 A5,5 0 0,1 33,76 V32 A5,5 0 0,1 38,27 Z M58,27 H68 V43 L63,38.5 L58,43 Z M42.7,49 H63.3 A1.7,1.7 0 0,1 65,50.7 A1.7,1.7 0 0,1 63.3,52.4 H42.7 A1.7,1.7 0 0,1 41,50.7 A1.7,1.7 0 0,1 42.7,49 Z M42.7,58 H65.3 A1.7,1.7 0 0,1 67,59.7 A1.7,1.7 0 0,1 65.3,61.4 H42.7 A1.7,1.7 0 0,1 41,59.7 A1.7,1.7 0 0,1 42.7,58 Z M42.7,67 H55.3 A1.7,1.7 0 0,1 57,68.7 A1.7,1.7 0 0,1 55.3,70.4 H42.7 A1.7,1.7 0 0,1 41,68.7 A1.7,1.7 0 0,1 42.7,67 Z" />
+</vector>
