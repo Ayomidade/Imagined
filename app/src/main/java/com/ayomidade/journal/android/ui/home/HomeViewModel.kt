@@ -6,15 +6,22 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ayomidade.journal.android.backup.BackupReminderPolicy
+import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
+import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.DayGroup
 import com.ayomidade.journal.android.model.Draft
+import com.ayomidade.journal.android.model.EntryAttachmentCounts
 import com.ayomidade.journal.android.model.JournalEntry
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,25 +32,50 @@ sealed interface HomeUiState {
         val dayGroups: List<DayGroup>,
         val pendingDraft: Draft?,
         val selectedEntry: JournalEntry?,
+        val selectedEntryAttachments: List<Attachment>,
+        val attachmentCounts: Map<Long, EntryAttachmentCounts>,
         val showBackupReminder: Boolean,
     ) : HomeUiState
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val repository: JournalRepository,
+    private val attachmentRepository: AttachmentRepository,
     private val settingsRepository: SettingsRepository,
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private val selectedEntryId = MutableStateFlow<Long?>(null)
 
+    private val visibleDraftFlow = repository.observeLatestDraft().flatMapLatest { draft ->
+        if (draft == null) {
+            flowOf(null)
+        } else {
+            attachmentRepository.observeActiveCountForDraft(draft.key).map { count ->
+                draft.takeIf { it.hasMeaningfulContent || count > 0 }
+            }
+        }
+    }
+
+    private val selectedAttachmentsFlow = selectedEntryId.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else attachmentRepository.observeActiveForEntry(id)
+    }
+
+    private val mediaTupleFlow = combine(
+        visibleDraftFlow,
+        attachmentRepository.observeEntryAttachmentCounts(),
+        selectedAttachmentsFlow,
+    ) { draft, counts, selectedAttachments ->
+        Triple(draft, counts, selectedAttachments)
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         repository.observeEntries(),
-        repository.observeLatestDraft(),
         settingsRepository.settings,
         selectedEntryId,
-    ) { entries, draft, settings, selectedId ->
-        val visibleDraft = draft?.takeIf { it.hasMeaningfulContent }
+        mediaTupleFlow,
+    ) { entries, settings, selectedId, (visibleDraft, counts, selectedAttachments) ->
         if (entries.isEmpty()) {
             HomeUiState.Empty(pendingDraft = visibleDraft)
         } else {
@@ -64,6 +96,8 @@ class HomeViewModel(
                 dayGroups = groups,
                 pendingDraft = visibleDraft,
                 selectedEntry = selected,
+                selectedEntryAttachments = if (selected != null) selectedAttachments else emptyList(),
+                attachmentCounts = counts,
                 showBackupReminder = showReminder,
             )
         }
@@ -94,9 +128,10 @@ class HomeViewModel(
     companion object {
         fun factory(
             repository: JournalRepository,
+            attachmentRepository: AttachmentRepository,
             settingsRepository: SettingsRepository,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { HomeViewModel(repository, settingsRepository) }
+            initializer { HomeViewModel(repository, attachmentRepository, settingsRepository) }
         }
     }
 }

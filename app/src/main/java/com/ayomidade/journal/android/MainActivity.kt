@@ -14,6 +14,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.security.BiometricHelper
 import com.ayomidade.journal.android.security.LockGateState
@@ -45,10 +46,14 @@ class MainActivity : FragmentActivity() {
                 container.appLockManager.initialize()
             }
         }
-        // Remove any previously exported backup file left in the share cache without opening the DB.
+        // Remove stale share-cache and temporary media files without opening the database.
+        // Skip deleting camera/audio temp files on state restoration so an active camera capture completes.
         java.io.File(cacheDir, "backup_share").takeIf { it.isDirectory }
             ?.listFiles()
             ?.forEach { it.delete() }
+        if (savedInstanceState == null) {
+            MediaStore.cleanupStaleTempFilesStatic(this)
+        }
 
         lifecycleScope.launch {
             container.settingsRepository.settings
@@ -98,6 +103,9 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            val keepUnlocked = container.appLockManager.isBiometricPromptActive ||
+                container.appLockManager.isExternalPickerActive
+            container.onAppBackgrounded(keepUnlockedForSystemFlow = keepUnlocked)
             container.appLockManager.onAppBackgrounded()
         }
     }

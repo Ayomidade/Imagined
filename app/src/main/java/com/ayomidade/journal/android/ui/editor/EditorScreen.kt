@@ -63,8 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.media.MediaBitmapCache
+import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.security.AppLockManager
 import com.ayomidade.journal.android.ui.components.MoodPicker
 import com.ayomidade.journal.android.ui.components.TagInputSection
 import com.ayomidade.journal.android.ui.detail.DeleteEntryDialog
@@ -74,6 +80,14 @@ import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 @Composable
 fun EditorScreen(
     viewModel: EditorViewModel,
+    bitmapCache: MediaBitmapCache,
+    mediaStore: MediaStore,
+    voiceNotePlayer: VoiceNotePlayer,
+    appLockManager: AppLockManager,
+    photoColumns: Int,
+    onOpenPhotoViewer: (photos: List<Attachment>, index: Int) -> Unit,
+    onRemoveAttachment: (Attachment) -> Unit,
+    onShowMessage: (Int) -> Unit,
     onClose: (draftSaved: Boolean) -> Unit,
     onSaved: (Long) -> Unit,
     onEmptySaveAttempt: () -> Unit,
@@ -81,9 +95,16 @@ fun EditorScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val playbackState by voiceNotePlayer.state.collectAsStateWithLifecycle()
     val accents = LocalBrandAccents.current
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { messageRes ->
+            onShowMessage(messageRes)
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         viewModel.flushDraftOnLeave()
@@ -182,7 +203,7 @@ fun EditorScreen(
                                 onEmpty = onEmptySaveAttempt,
                             )
                         },
-                        enabled = !state.isLoading && !state.isCommitting,
+                        enabled = !state.isLoading && !state.isCommitting && !state.isProcessingMedia,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.tertiary,
@@ -303,7 +324,36 @@ fun EditorScreen(
                             .testTag("editor_body_input"),
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    EditorAttachmentSection(
+                        attachments = state.attachments,
+                        isProcessing = state.isProcessingMedia,
+                        photoColumns = photoColumns,
+                        bitmapCache = bitmapCache,
+                        mediaStore = mediaStore,
+                        appLockManager = appLockManager,
+                        playbackState = playbackState,
+                        onPhotosSelected = viewModel::onPhotosSelected,
+                        onCameraPhotoCaptured = viewModel::onCameraPhotoCaptured,
+                        onCameraPhotoCancelled = viewModel::onCameraPhotoCancelled,
+                        onVoiceNoteRecorded = viewModel::onVoiceNoteRecorded,
+                        onStopPlayback = voiceNotePlayer::stop,
+                        onTogglePlay = voiceNotePlayer::togglePlay,
+                        onSeek = voiceNotePlayer::seekTo,
+                        onPhotoClick = onOpenPhotoViewer,
+                        onRemoveAttachment = { att ->
+                            if (playbackState.activeUuid == att.uuid) {
+                                voiceNotePlayer.stop()
+                            }
+                            onRemoveAttachment(att)
+                        },
+                        onShowMessage = onShowMessage,
+                    )
+
+                    Spacer(modifier = Modifier.height(22.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Spacer(modifier = Modifier.height(20.dp))
 

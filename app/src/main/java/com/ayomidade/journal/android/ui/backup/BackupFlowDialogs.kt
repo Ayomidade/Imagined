@@ -54,17 +54,21 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.backup.BackupEstimate
+import com.ayomidade.journal.android.backup.BackupProgress
 import com.ayomidade.journal.android.backup.BackupStage
 import com.ayomidade.journal.android.backup.MIN_PASSPHRASE_LENGTH
 import com.ayomidade.journal.android.backup.ParsedBackup
 import com.ayomidade.journal.android.backup.PassphraseStrength
 import com.ayomidade.journal.android.backup.evaluatePassphraseStrength
+import com.ayomidade.journal.android.media.formatByteSize
 import com.ayomidade.journal.android.model.formatBackupDateTime
 import com.ayomidade.journal.android.model.formatMedium
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @Composable
 fun ExportPassphraseDialog(
+    estimate: BackupEstimate? = null,
     onSaveToDevice: (String) -> Unit,
     onShare: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -93,6 +97,26 @@ fun ExportPassphraseDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (estimate != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.backup_estimate_size,
+                            formatByteSize(estimate.estimatedTotalBytes),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("backup_export_estimate_text"),
+                    )
+                    if (!estimate.hasEnoughSpace) {
+                        Text(
+                            text = stringResource(R.string.media_low_space),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("backup_export_low_space_text"),
+                        )
+                    }
+                }
 
                 PassphraseField(
                     value = passphrase,
@@ -170,7 +194,7 @@ fun ExportPassphraseDialog(
                     }
                     OutlinedButton(
                         onClick = { onShare(passphrase) },
-                        enabled = canSubmit,
+                        enabled = canSubmit && (estimate?.hasEnoughSpace != false),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -348,6 +372,7 @@ fun RestorePassphraseDialog(
 fun RestorePreviewDialog(
     parsed: ParsedBackup,
     isFreshInstall: Boolean,
+    hasEnoughSpace: Boolean = true,
     onFreshRestore: () -> Unit,
     onMerge: () -> Unit,
     onReplace: () -> Unit,
@@ -398,6 +423,20 @@ fun RestorePreviewDialog(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         PreviewRow(
+                            label = stringResource(R.string.backup_preview_attachments_label),
+                            value = if (preview.attachmentCount == 0) {
+                                stringResource(R.string.backup_preview_attachments_none)
+                            } else {
+                                pluralStringResource(
+                                    R.plurals.backup_preview_attachments_value,
+                                    preview.attachmentCount,
+                                    preview.attachmentCount,
+                                    formatByteSize(preview.totalAttachmentBytes),
+                                )
+                            },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        PreviewRow(
                             label = stringResource(R.string.backup_preview_dates_label),
                             value = dateRangeText,
                         )
@@ -411,6 +450,15 @@ fun RestorePreviewDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+
+                if (!hasEnoughSpace) {
+                    Text(
+                        text = stringResource(R.string.media_low_space),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("backup_preview_low_space_text"),
+                    )
                 }
 
                 if (isFreshInstall) {
@@ -625,34 +673,121 @@ fun ConfirmUndoRestoreDialog(
 }
 
 @Composable
-fun BackupWorkingDialog(stage: BackupStage) {
-    val messageRes = when (stage) {
+fun ConfirmDeleteSnapshotDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.backup_confirm_delete_snapshot_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.backup_confirm_delete_snapshot_message),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("backup_confirm_delete_snapshot_button"),
+            ) {
+                Text(stringResource(R.string.action_delete))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun BackupWorkingDialog(
+    progress: BackupProgress,
+    onCancel: () -> Unit,
+) {
+    val messageRes = when (progress.stage) {
         BackupStage.PREPARING_KEY -> R.string.backup_stage_preparing_key
         BackupStage.WRITING_BACKUP -> R.string.backup_stage_writing
         BackupStage.VERIFYING_BACKUP -> R.string.backup_stage_verifying
         BackupStage.READING_BACKUP -> R.string.backup_stage_reading
+        BackupStage.STAGING_MEDIA -> R.string.backup_stage_staging_media
         BackupStage.SAVING_SNAPSHOT -> R.string.backup_stage_saving_snapshot
         BackupStage.RESTORING -> R.string.backup_stage_restoring
         BackupStage.UNDOING_RESTORE -> R.string.backup_stage_undoing
     }
     AlertDialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        onDismissRequest = { if (progress.isCancellable) onCancel() },
+        properties = DialogProperties(
+            dismissOnBackPress = progress.isCancellable,
+            dismissOnClickOutside = false,
+        ),
         text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = stringResource(messageRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.testTag("backup_working_text"),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        text = stringResource(messageRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.testTag("backup_working_text"),
+                    )
+                }
+                if (progress.totalBytes > 0L) {
+                    val fraction = (progress.bytesProcessed.toFloat() / progress.totalBytes.toFloat())
+                        .coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .testTag("backup_working_progress"),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.backup_progress_bytes,
+                            formatByteSize(progress.bytesProcessed),
+                            formatByteSize(progress.totalBytes),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("backup_working_bytes"),
+                    )
+                }
             }
         },
         confirmButton = {},
+        dismissButton = if (progress.isCancellable) {
+            {
+                TextButton(
+                    onClick = onCancel,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("backup_working_cancel_button"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        } else {
+            null
+        },
     )
 }
 

@@ -1,0 +1,339 @@
+package com.ayomidade.journal.android.data.local
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import com.ayomidade.journal.android.media.MediaBitmapCache
+import com.ayomidade.journal.android.media.MediaException
+import com.ayomidade.journal.android.media.MediaLimits
+import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.media.PhotoProcessor
+import com.ayomidade.journal.android.model.Attachment
+import com.ayomidade.journal.android.model.AttachmentState
+import com.ayomidade.journal.android.model.AttachmentType
+import com.ayomidade.journal.android.model.Draft
+import com.ayomidade.journal.android.model.EntryAttachmentCounts
+import com.ayomidade.journal.android.model.MediaStorageStats
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import java.util.UUID
+
+data class AddPhotosResult(
+    val addedCount: Int,
+    val limitReached: Boolean,
+    val skippedUnreadable: Int,
+)
+
+data class OrphanCleanupResult(
+    val removedMediaFiles: Int,
+    val removedThumbFiles: Int,
+    val markedMissingCount: Int,
+    val restoredFoundCount: Int,
+)
+
+class AttachmentRepository(
+    context: Context,
+    private val database: JournalDatabase,
+    private val mediaStore: MediaStore,
+    private val bitmapCache: MediaBitmapCache,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+) {
+    private val appContext = context.applicationContext
+    private val attachmentDao: AttachmentDao = database.attachmentDao()
+
+    fun observeActiveForEntry(entryId: Long): Flow<List<Attachment>> =
+        attachmentDao.observeActiveForEntry(entryId).map { list -> list.map { it.toDomain() } }
+
+    fun observeActiveForEditor(entryId: Long?): Flow<List<Attachment>> {
+        val draftKey = Draft.keyFor(entryId)
+        return attachmentDao.observeActiveForEditor(entryId, draftKey).map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observeEntryAttachmentCounts(): Flow<Map<Long, EntryAttachmentCounts>> =
+        attachmentDao.observeEntryAttachmentCounts().map { list -> list.associateBy { it.entryId } }
+
+    fun observeActiveCountForDraft(draftKey: Long): Flow<Int> =
+        attachmentDao.observeActiveCountForDraft(draftKey)
+
+    fun observeStorageStats(): Flow<MediaStorageStats> =
+        attachmentDao.observeStorageStats()
+
+    fun getFreeSpaceBytes(): Long = mediaStore.getFreeSpaceBytes()
+
+    fun isLowSpace(): Boolean = mediaStore.getFreeSpaceBytes() < MediaLimits.MIN_FREE_SPACE_BYTES
+
+    suspend fun getEncryptedStorageUsedBytes(): Long = withContext(ioDispatcher) {
+        mediaStore.totalStoredEncryptedBytes()
+    }
+
+    suspend fun countActiveForOwner(entryId: Long?): Int = withContext(ioDispatcher) {
+        attachmentDao.countActiveForOwner(entryId, Draft.keyFor(entryId))
+    }
+
+    suspend fun addPhotosFromUris(entryId: Long?, uris: List<Uri>): AddPhotosResult = withContext(ioDispatcher) {
+        if (uris.isEmpty()) return@withContext AddPhotosResult(0, limitReached = false, skippedUnreadable = 0)
+        ensureEnoughFreeSpace()
+        val draftKey = Draft.keyFor(entryId)
+        val currentCount = attachmentDao.countActiveForOwner(entryId, draftKey)
+        val remaining = (MediaLimits.MAX_ATTACHMENTS_PER_ENTRY - currentCount).coerceAtLeast(0)
+        if (remaining == 0) {
+            return@withContext AddPhotosResult(0, limitReached = true, skippedUnreadable = 0)
+        }
+
+        val accepted = uris.take(remaining)
+        var limitReached = uris.size > remaining
+        var added = 0
+        var skipped = 0
+
+        for (uri in accepted) {
+            ensureEnoughFreeSpace()
+            try {
+                addPhotoFromStream(entryId) { appContext.contentResolver.openInputStream(uri) }
+                added++
+            } catch (_: MediaException.LimitReached) {
+                limitReached = true
+                break
+            } catch (_: MediaException.UnreadablePhoto) {
+                skipped++
+            } catch (_: MediaException.TooLarge) {
+                skipped++
+            }
+        }
+
+        AddPhotosResult(addedCount = added, limitReached = limitReached, skippedUnreadable = skipped)
+    }
+
+    suspend fun addPhotoFromCameraFile(entryId: Long?, tempFile: File): Attachment = withContext(ioDispatcher) {
+        try {
+            if (!tempFile.exists() || tempFile.length() <= 0L) {
+                throw MediaException.UnreadablePhoto("Captured photo file is empty")
+            }
+            addPhotoFromStream(entryId) { FileInputStream(tempFile) }
+        } finally {
+            mediaStore.overwriteAndDelete(tempFile)
+        }
+    }
+
+    suspend fun addPhotoFromStream(
+        entryId: Long?,
+        openStream: () -> InputStream?,
+    ): Attachment = withContext(ioDispatcher) {
+        ensureEnoughFreeSpace()
+        val draftKey = Draft.keyFor(entryId)
+        if (attachmentDao.countActiveForOwner(entryId, draftKey) >= MediaLimits.MAX_ATTACHMENTS_PER_ENTRY) {
+            throw MediaException.LimitReached()
+        }
+
+        val processed = PhotoProcessor.processPhoto(openStream)
+        val uuid = UUID.randomUUID().toString()
+        var wroteFiles = false
+        try {
+            mediaStore.writeMediaBytes(uuid, processed.jpegBytes)
+            mediaStore.writeThumbnailBytes(uuid, processed.thumbnailBytes)
+            wroteFiles = true
+
+            val entity = AttachmentEntity(
+                uuid = uuid,
+                entryId = null,
+                draftKey = draftKey,
+                type = AttachmentType.PHOTO.storageValue,
+                mimeType = processed.mimeType,
+                byteSize = processed.jpegBytes.size.toLong(),
+                durationMs = null,
+                width = processed.width,
+                height = processed.height,
+                sha256 = processed.sha256,
+                createdAt = clockMillis(),
+                state = AttachmentState.ACTIVE.storageValue,
+            )
+            val id = insertEnforcingLimit(entryId, draftKey, entity)
+            entity.copy(id = id).toDomain()
+        } catch (e: Throwable) {
+            if (wroteFiles) {
+                mediaStore.deleteMediaAndThumb(uuid)
+            }
+            throw e
+        }
+    }
+
+    suspend fun addVoiceNoteFromTempFile(
+        entryId: Long?,
+        tempFile: File,
+        durationMs: Long,
+    ): Attachment = withContext(ioDispatcher) {
+        try {
+            ensureEnoughFreeSpace()
+            if (!tempFile.exists() || tempFile.length() <= 0L) {
+                throw MediaException.IoError("Recorded audio file is empty")
+            }
+            val length = tempFile.length()
+            if (length > MediaLimits.MAX_AUDIO_BYTES) {
+                throw MediaException.TooLarge("Voice note exceeds 5 MB limit")
+            }
+            if (durationMs > MediaLimits.MAX_AUDIO_DURATION_MS) {
+                throw MediaException.AudioTooLong("Voice note exceeds 2 minute limit")
+            }
+            val draftKey = Draft.keyFor(entryId)
+            if (attachmentDao.countActiveForOwner(entryId, draftKey) >= MediaLimits.MAX_ATTACHMENTS_PER_ENTRY) {
+                throw MediaException.LimitReached()
+            }
+
+            val uuid = UUID.randomUUID().toString()
+            var wroteFile = false
+            try {
+                val sha256 = FileInputStream(tempFile).use { input ->
+                    mediaStore.writeMediaFromStream(uuid, input, length)
+                }
+                wroteFile = true
+
+                val entity = AttachmentEntity(
+                    uuid = uuid,
+                    entryId = null,
+                    draftKey = draftKey,
+                    type = AttachmentType.AUDIO.storageValue,
+                    mimeType = MIME_AUDIO_MP4,
+                    byteSize = length,
+                    durationMs = durationMs.coerceIn(1L, MediaLimits.MAX_AUDIO_DURATION_MS),
+                    width = null,
+                    height = null,
+                    sha256 = sha256,
+                    createdAt = clockMillis(),
+                    state = AttachmentState.ACTIVE.storageValue,
+                )
+                val id = insertEnforcingLimit(entryId, draftKey, entity)
+                entity.copy(id = id).toDomain()
+            } catch (e: Throwable) {
+                if (wroteFile) {
+                    mediaStore.deleteMediaAndThumb(uuid)
+                }
+                throw e
+            }
+        } finally {
+            mediaStore.overwriteAndDelete(tempFile)
+        }
+    }
+
+    suspend fun markPendingDelete(attachmentId: Long) = withContext(ioDispatcher) {
+        attachmentDao.markPendingDeleteById(attachmentId, clockMillis())
+    }
+
+    suspend fun undoPendingDelete(attachmentId: Long) = withContext(ioDispatcher) {
+        attachmentDao.restorePendingDeleteById(attachmentId)
+    }
+
+    suspend fun purgePendingDelete(attachmentId: Long, uuid: String) = withContext(ioDispatcher) {
+        val deleted = attachmentDao.deletePendingById(attachmentId)
+        if (deleted > 0) {
+            mediaStore.deleteMediaAndThumb(uuid)
+            bitmapCache.remove(uuid)
+        }
+    }
+
+    suspend fun purgeFiles(uuids: List<String>) = withContext(ioDispatcher) {
+        for (uuid in uuids) {
+            mediaStore.deleteMediaAndThumb(uuid)
+            bitmapCache.remove(uuid)
+        }
+    }
+
+    suspend fun purgeExpiredPendingDeletes(windowMs: Long = MediaLimits.UNDO_DELETE_WINDOW_MS): Int =
+        withContext(ioDispatcher) {
+            val cutoff = clockMillis() - windowMs
+            val expired = attachmentDao.getExpiredPendingDeletes(cutoff)
+            if (expired.isEmpty()) return@withContext 0
+            attachmentDao.deleteByIds(expired.map { it.id })
+            for (row in expired) {
+                mediaStore.deleteMediaAndThumb(row.uuid)
+                bitmapCache.remove(row.uuid)
+            }
+            expired.size
+        }
+
+    suspend fun runOrphanCleanup(): OrphanCleanupResult = withContext(ioDispatcher) {
+        val allRows = attachmentDao.getAllOnce()
+        val knownUuids = allRows.mapTo(HashSet(allRows.size * 2)) { it.uuid }
+
+        var removedMedia = 0
+        for (name in mediaStore.listMediaFileNames()) {
+            if (name !in knownUuids) {
+                mediaStore.deleteOrphanFile(isThumb = false, fileName = name)
+                removedMedia++
+            }
+        }
+
+        var removedThumbs = 0
+        for (name in mediaStore.listThumbFileNames()) {
+            if (name !in knownUuids) {
+                mediaStore.deleteOrphanFile(isThumb = true, fileName = name)
+                removedThumbs++
+            }
+        }
+
+        var markedMissing = 0
+        var restoredFound = 0
+        for (row in allRows) {
+            if (row.state != AttachmentState.ACTIVE.storageValue) continue
+            val exists = mediaStore.mediaFileExists(row.uuid)
+            if (!exists && !row.isFileMissing) {
+                attachmentDao.setFileMissing(row.id, true)
+                markedMissing++
+            } else if (exists && row.isFileMissing) {
+                attachmentDao.setFileMissing(row.id, false)
+                restoredFound++
+            }
+        }
+
+        OrphanCleanupResult(
+            removedMediaFiles = removedMedia,
+            removedThumbFiles = removedThumbs,
+            markedMissingCount = markedMissing,
+            restoredFoundCount = restoredFound,
+        )
+    }
+
+    private suspend fun insertEnforcingLimit(
+        entryId: Long?,
+        draftKey: Long,
+        entity: AttachmentEntity,
+    ): Long = database.withTransaction {
+        val count = attachmentDao.countActiveForOwner(entryId, draftKey)
+        if (count >= MediaLimits.MAX_ATTACHMENTS_PER_ENTRY) {
+            throw MediaException.LimitReached()
+        }
+        attachmentDao.insert(entity)
+    }
+
+    private fun ensureEnoughFreeSpace() {
+        if (mediaStore.getFreeSpaceBytes() < MediaLimits.MIN_FREE_SPACE_BYTES) {
+            throw MediaException.LowSpace()
+        }
+    }
+
+    companion object {
+        const val MIME_AUDIO_MP4 = "audio/mp4"
+    }
+}
+
+fun AttachmentEntity.toDomain(): Attachment = Attachment(
+    id = id,
+    uuid = uuid,
+    entryId = entryId,
+    draftKey = draftKey,
+    type = AttachmentType.fromStorage(type),
+    mimeType = mimeType,
+    byteSize = byteSize,
+    durationMs = durationMs,
+    width = width,
+    height = height,
+    sha256 = sha256,
+    createdAt = createdAt,
+    state = AttachmentState.fromStorage(state),
+    isFileMissing = isFileMissing,
+)

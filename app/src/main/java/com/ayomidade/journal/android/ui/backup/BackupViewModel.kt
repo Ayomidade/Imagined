@@ -8,14 +8,19 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.backup.BackupEstimate
 import com.ayomidade.journal.android.backup.BackupException
 import com.ayomidade.journal.android.backup.BackupManager
+import com.ayomidade.journal.android.backup.BackupProgress
 import com.ayomidade.journal.android.backup.BackupStage
 import com.ayomidade.journal.android.backup.MIN_PASSPHRASE_LENGTH
 import com.ayomidade.journal.android.backup.ParsedBackup
 import com.ayomidade.journal.android.backup.RestoreMode
 import com.ayomidade.journal.android.backup.findBackupException
 import com.ayomidade.journal.android.model.CalendarDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,10 +28,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface BackupDialogState {
     data object Hidden : BackupDialogState
-    data object ExportPassphrase : BackupDialogState
+    data class ExportPassphrase(val estimate: BackupEstimate? = null) : BackupDialogState
     data class RestorePassphrase(
         val uri: Uri,
         val isFreshInstall: Boolean,
@@ -36,11 +42,13 @@ sealed interface BackupDialogState {
     data class RestorePreview(
         val parsed: ParsedBackup,
         val isFreshInstall: Boolean,
+        val hasEnoughSpace: Boolean = true,
     ) : BackupDialogState
 
     data class ConfirmReplace(val parsed: ParsedBackup) : BackupDialogState
     data class ConfirmUndoRestore(val snapshotAt: Long, val entryCount: Int) : BackupDialogState
-    data class Working(val stage: BackupStage) : BackupDialogState
+    data object ConfirmDeleteSnapshot : BackupDialogState
+    data class Working(val progress: BackupProgress) : BackupDialogState
     data class Error(@StringRes val messageRes: Int) : BackupDialogState
 }
 
@@ -72,10 +80,18 @@ class BackupViewModel(
 
     private var pendingExportPassphrase: CharArray? = null
     private var pendingRestoreIsFreshInstall: Boolean = false
+    private var activeJob: Job? = null
+    private var cancelledByLock: Boolean = false
 
     fun startExport() {
         clearPendingPassphrase()
-        _dialogState.value = BackupDialogState.ExportPassphrase
+        _dialogState.value = BackupDialogState.ExportPassphrase(estimate = null)
+        viewModelScope.launch {
+            val estimate = runCatching { backupManagerProvider().estimateExport() }.getOrNull()
+            if (estimate != null && _dialogState.value is BackupDialogState.ExportPassphrase) {
+                _dialogState.value = BackupDialogState.ExportPassphrase(estimate = estimate)
+            }
+        }
     }
 
     fun startRestore(isFreshInstall: Boolean) {
@@ -89,10 +105,54 @@ class BackupViewModel(
         _dialogState.value = BackupDialogState.ConfirmUndoRestore(snapshotAt, entryCount)
     }
 
-    fun dismissDialog() {
-        if (_dialogState.value is BackupDialogState.Working) return
+    fun promptDeleteSnapshot() {
+        clearPendingPassphrase()
+        _dialogState.value = BackupDialogState.ConfirmDeleteSnapshot
+    }
+
+    fun onConfirmDeleteSnapshot() {
+        if (activeJob?.isActive == true) return
+        cancelledByLock = false
+        activeJob = viewModelScope.launch {
+            try {
+                backupManagerProvider().deleteSafetySnapshot()
+                _dialogState.value = BackupDialogState.Hidden
+                _events.emit(BackupUiEvent.ShowSnackbar(R.string.backup_snapshot_deleted_snackbar))
+            } catch (e: CancellationException) {
+                _dialogState.value = BackupDialogState.Hidden
+                throw e
+            } catch (e: Throwable) {
+                _dialogState.value = BackupDialogState.Error(mapError(e))
+            }
+        }
+    }
+
+    fun cancelActiveOperation() {
+        val current = _dialogState.value
+        if (current is BackupDialogState.Working && current.progress.isCancellable) {
+            cancelledByLock = false
+            activeJob?.cancel()
+        }
+    }
+
+    fun onAppLocked() {
+        cancelledByLock = true
+        activeJob?.cancel()
+        activeJob = null
         clearPendingPassphrase()
         _dialogState.value = BackupDialogState.Hidden
+    }
+
+    fun dismissDialog() {
+        val current = _dialogState.value
+        if (current is BackupDialogState.Working) return
+        clearPendingPassphrase()
+        _dialogState.value = BackupDialogState.Hidden
+        if (current is BackupDialogState.RestorePreview || current is BackupDialogState.ConfirmReplace) {
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { backupManagerProvider().clearStagedRestore() }
+            }
+        }
     }
 
     fun onExportSaveToDevice(passphrase: String) {
@@ -111,14 +171,26 @@ class BackupViewModel(
             passphrase?.fill('\u0000')
             return
         }
-        viewModelScope.launch {
-            _dialogState.value = BackupDialogState.Working(BackupStage.PREPARING_KEY)
+        if (activeJob?.isActive == true) {
+            passphrase.fill('\u0000')
+            return
+        }
+        cancelledByLock = false
+        activeJob = viewModelScope.launch {
+            _dialogState.value = BackupDialogState.Working(BackupProgress(BackupStage.PREPARING_KEY))
             try {
-                backupManagerProvider().exportToUri(uri, passphrase) { stage ->
-                    _dialogState.value = BackupDialogState.Working(stage)
+                backupManagerProvider().exportToUri(uri, passphrase) { progress ->
+                    _dialogState.value = BackupDialogState.Working(progress)
                 }
                 _dialogState.value = BackupDialogState.Hidden
                 _events.emit(BackupUiEvent.ShowSnackbar(R.string.backup_saved_snackbar))
+            } catch (e: CancellationException) {
+                passphrase.fill('\u0000')
+                _dialogState.value = BackupDialogState.Hidden
+                if (!cancelledByLock) {
+                    _events.tryEmit(BackupUiEvent.ShowSnackbar(R.string.backup_cancelled_snackbar))
+                }
+                throw e
             } catch (e: Throwable) {
                 passphrase.fill('\u0000')
                 _dialogState.value = BackupDialogState.Error(mapError(e))
@@ -127,17 +199,25 @@ class BackupViewModel(
     }
 
     fun onExportShare(passphrase: String) {
-        if (passphrase.length < MIN_PASSPHRASE_LENGTH) return
+        if (passphrase.length < MIN_PASSPHRASE_LENGTH || activeJob?.isActive == true) return
         val passChars = passphrase.toCharArray()
-        viewModelScope.launch {
-            _dialogState.value = BackupDialogState.Working(BackupStage.PREPARING_KEY)
+        cancelledByLock = false
+        activeJob = viewModelScope.launch {
+            _dialogState.value = BackupDialogState.Working(BackupProgress(BackupStage.PREPARING_KEY))
             try {
-                val (uri, _) = backupManagerProvider().exportForShare(passChars) { stage ->
-                    _dialogState.value = BackupDialogState.Working(stage)
+                val (uri, _) = backupManagerProvider().exportForShare(passChars) { progress ->
+                    _dialogState.value = BackupDialogState.Working(progress)
                 }
                 _dialogState.value = BackupDialogState.Hidden
                 _events.emit(BackupUiEvent.LaunchShare(uri))
                 _events.emit(BackupUiEvent.ShowSnackbar(R.string.backup_saved_snackbar))
+            } catch (e: CancellationException) {
+                passChars.fill('\u0000')
+                _dialogState.value = BackupDialogState.Hidden
+                if (!cancelledByLock) {
+                    _events.tryEmit(BackupUiEvent.ShowSnackbar(R.string.backup_cancelled_snackbar))
+                }
+                throw e
             } catch (e: Throwable) {
                 passChars.fill('\u0000')
                 _dialogState.value = BackupDialogState.Error(mapError(e))
@@ -155,18 +235,30 @@ class BackupViewModel(
     }
 
     fun onSubmitRestorePassphrase(uri: Uri, passphrase: String, isFreshInstall: Boolean) {
-        if (passphrase.isEmpty()) return
+        if (passphrase.isEmpty() || activeJob?.isActive == true) return
         val passChars = passphrase.toCharArray()
-        viewModelScope.launch {
-            _dialogState.value = BackupDialogState.Working(BackupStage.PREPARING_KEY)
+        cancelledByLock = false
+        activeJob = viewModelScope.launch {
+            _dialogState.value = BackupDialogState.Working(BackupProgress(BackupStage.PREPARING_KEY))
             try {
-                val parsed = backupManagerProvider().inspectBackup(uri, passChars) { stage ->
-                    _dialogState.value = BackupDialogState.Working(stage)
+                val parsed = backupManagerProvider().inspectBackup(uri, passChars) { progress ->
+                    _dialogState.value = BackupDialogState.Working(progress)
+                }
+                val hasSpace = withContext(Dispatchers.IO) {
+                    backupManagerProvider().hasEnoughSpaceForRestore(parsed.preview)
                 }
                 _dialogState.value = BackupDialogState.RestorePreview(
                     parsed = parsed,
                     isFreshInstall = isFreshInstall,
+                    hasEnoughSpace = hasSpace,
                 )
+            } catch (e: CancellationException) {
+                passChars.fill('\u0000')
+                _dialogState.value = BackupDialogState.Hidden
+                if (!cancelledByLock) {
+                    _events.tryEmit(BackupUiEvent.ShowSnackbar(R.string.backup_cancelled_snackbar))
+                }
+                throw e
             } catch (e: Throwable) {
                 passChars.fill('\u0000')
                 val backupError = e.findBackupException()
@@ -218,16 +310,23 @@ class BackupViewModel(
     }
 
     fun onConfirmUndoRestore() {
-        viewModelScope.launch {
-            _dialogState.value = BackupDialogState.Working(BackupStage.UNDOING_RESTORE)
+        if (activeJob?.isActive == true) return
+        cancelledByLock = false
+        activeJob = viewModelScope.launch {
+            _dialogState.value = BackupDialogState.Working(
+                BackupProgress(BackupStage.UNDOING_RESTORE, isCancellable = false),
+            )
             try {
-                val result = backupManagerProvider().undoLastRestore { stage ->
-                    _dialogState.value = BackupDialogState.Working(stage)
+                val result = backupManagerProvider().undoLastRestore { progress ->
+                    _dialogState.value = BackupDialogState.Working(progress)
                 }
                 _dialogState.value = BackupDialogState.Hidden
                 if (result != null) {
                     _events.emit(BackupUiEvent.ShowSnackbar(R.string.backup_undone_snackbar))
                 }
+            } catch (e: CancellationException) {
+                _dialogState.value = BackupDialogState.Hidden
+                throw e
             } catch (e: Throwable) {
                 _dialogState.value = BackupDialogState.Error(mapError(e, R.string.backup_error_restore_failed))
             }
@@ -246,9 +345,16 @@ class BackupViewModel(
         recordAsLastBackup: Boolean,
         isFreshInstall: Boolean,
     ) {
-        viewModelScope.launch {
+        if (activeJob?.isActive == true) return
+        cancelledByLock = false
+        activeJob = viewModelScope.launch {
+            val initialStage = if (mode == RestoreMode.REPLACE) {
+                BackupStage.SAVING_SNAPSHOT
+            } else {
+                BackupStage.RESTORING
+            }
             _dialogState.value = BackupDialogState.Working(
-                if (mode == RestoreMode.REPLACE) BackupStage.SAVING_SNAPSHOT else BackupStage.RESTORING,
+                BackupProgress(initialStage, isCancellable = false),
             )
             try {
                 backupManagerProvider().applyRestore(
@@ -256,7 +362,7 @@ class BackupViewModel(
                     mode = mode,
                     applyTheme = applyTheme,
                     recordAsLastBackup = recordAsLastBackup,
-                    onProgress = { stage -> _dialogState.value = BackupDialogState.Working(stage) },
+                    onProgress = { progress -> _dialogState.value = BackupDialogState.Working(progress) },
                 )
                 _dialogState.value = BackupDialogState.Hidden
                 if (isFreshInstall) {
@@ -268,6 +374,9 @@ class BackupViewModel(
                         showUndoAction = (mode == RestoreMode.REPLACE),
                     ),
                 )
+            } catch (e: CancellationException) {
+                _dialogState.value = BackupDialogState.Hidden
+                throw e
             } catch (e: Throwable) {
                 _dialogState.value = BackupDialogState.Error(
                     mapError(e, R.string.backup_error_restore_failed),
@@ -284,6 +393,9 @@ class BackupViewModel(
         is BackupException.WrongPassphrase -> R.string.backup_error_wrong_passphrase
         is BackupException.CorruptFile -> R.string.backup_error_corrupt
         is BackupException.UnsupportedVersion -> R.string.backup_error_unsupported_version
+        is BackupException.MissingMedia -> R.string.backup_error_missing_media
+        is BackupException.InsufficientSpace -> R.string.media_low_space
+        is BackupException.Cancelled -> R.string.backup_cancelled_snackbar
         is BackupException.IoError -> R.string.backup_error_io
         null -> fallback
     }
@@ -294,6 +406,8 @@ class BackupViewModel(
     }
 
     override fun onCleared() {
+        cancelledByLock = true
+        activeJob?.cancel()
         clearPendingPassphrase()
         super.onCleared()
     }

@@ -106,7 +106,8 @@ fun BackupFlowHost(
 
     when (val state = dialogState) {
         BackupDialogState.Hidden -> Unit
-        BackupDialogState.ExportPassphrase -> ExportPassphraseDialog(
+        is BackupDialogState.ExportPassphrase -> ExportPassphraseDialog(
+            estimate = state.estimate,
             onSaveToDevice = viewModel::onExportSaveToDevice,
             onShare = viewModel::onExportShare,
             onDismiss = viewModel::dismissDialog,
@@ -121,6 +122,7 @@ fun BackupFlowHost(
         is BackupDialogState.RestorePreview -> RestorePreviewDialog(
             parsed = state.parsed,
             isFreshInstall = state.isFreshInstall,
+            hasEnoughSpace = state.hasEnoughSpace,
             onFreshRestore = { viewModel.onConfirmFreshRestore(state.parsed) },
             onMerge = { viewModel.onChooseMerge(state.parsed) },
             onReplace = { viewModel.onChooseReplace(state.parsed) },
@@ -136,7 +138,14 @@ fun BackupFlowHost(
             onConfirm = viewModel::onConfirmUndoRestore,
             onDismiss = viewModel::dismissDialog,
         )
-        is BackupDialogState.Working -> BackupWorkingDialog(stage = state.stage)
+        BackupDialogState.ConfirmDeleteSnapshot -> ConfirmDeleteSnapshotDialog(
+            onConfirm = viewModel::onConfirmDeleteSnapshot,
+            onDismiss = viewModel::dismissDialog,
+        )
+        is BackupDialogState.Working -> BackupWorkingDialog(
+            progress = state.progress,
+            onCancel = viewModel::cancelActiveOperation,
+        )
         is BackupDialogState.Error -> BackupErrorDialog(
             messageRes = state.messageRes,
             onDismiss = viewModel::dismissDialog,

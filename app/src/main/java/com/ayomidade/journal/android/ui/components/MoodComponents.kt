@@ -1,7 +1,9 @@
 package com.ayomidade.journal.android.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SentimentDissatisfied
@@ -25,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,6 +41,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.model.Mood
+import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
+import com.ayomidade.journal.android.ui.theme.MoodBrightDark
+import com.ayomidade.journal.android.ui.theme.MoodBrightLight
+import com.ayomidade.journal.android.ui.theme.MoodGoodDark
+import com.ayomidade.journal.android.ui.theme.MoodGoodLight
+import com.ayomidade.journal.android.ui.theme.MoodLowDark
+import com.ayomidade.journal.android.ui.theme.MoodLowLight
+import com.ayomidade.journal.android.ui.theme.MoodRoughDark
+import com.ayomidade.journal.android.ui.theme.MoodRoughLight
+import com.ayomidade.journal.android.ui.theme.MoodSteadyDark
+import com.ayomidade.journal.android.ui.theme.MoodSteadyLight
 
 fun Mood.icon(): ImageVector = when (this) {
     Mood.ROUGH -> Icons.Rounded.SentimentVeryDissatisfied
@@ -43,6 +59,47 @@ fun Mood.icon(): ImageVector = when (this) {
     Mood.STEADY -> Icons.Rounded.SentimentNeutral
     Mood.GOOD -> Icons.Rounded.SentimentSatisfied
     Mood.BRIGHT -> Icons.Rounded.SentimentVerySatisfied
+}
+
+@Composable
+fun Mood.calendarColor(): Color {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return when (this) {
+        Mood.ROUGH -> if (isDark) MoodRoughDark else MoodRoughLight
+        Mood.LOW -> if (isDark) MoodLowDark else MoodLowLight
+        Mood.STEADY -> if (isDark) MoodSteadyDark else MoodSteadyLight
+        Mood.GOOD -> if (isDark) MoodGoodDark else MoodGoodLight
+        Mood.BRIGHT -> if (isDark) MoodBrightDark else MoodBrightLight
+    }
+}
+
+/**
+ * Compact mood marker for calendar day cells. Always pairs a distinct mood face shape with color,
+ * and shows an amber ring when a day has entries without a recorded mood.
+ */
+@Composable
+fun CalendarMoodIndicator(
+    mood: Mood?,
+    modifier: Modifier = Modifier,
+) {
+    if (mood != null) {
+        Icon(
+            imageVector = mood.icon(),
+            contentDescription = null,
+            tint = mood.calendarColor(),
+            modifier = modifier.size(16.dp),
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(13.dp)
+                .border(
+                    width = 2.dp,
+                    color = LocalBrandAccents.current.accentRibbon,
+                    shape = CircleShape,
+                ),
+        )
+    }
 }
 
 @Composable

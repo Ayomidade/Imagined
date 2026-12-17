@@ -44,20 +44,46 @@ import java.util.Locale
 fun TagPill(
     name: String,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Text(
-            text = "#$name",
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-        )
+    val shape = RoundedCornerShape(999.dp)
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    if (onClick != null) {
+        val cd = stringResource(R.string.tag_filter_open_cd, name)
+        Surface(
+            onClick = onClick,
+            modifier = modifier
+                .semantics(mergeDescendants = true) { contentDescription = cd }
+                .testTag("tag_pill_$name"),
+            shape = shape,
+            color = color,
+            contentColor = contentColor,
+            border = border,
+        ) {
+            Text(
+                text = "#$name",
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = color,
+            contentColor = contentColor,
+            border = border,
+        ) {
+            Text(
+                text = "#$name",
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
@@ -66,15 +92,19 @@ fun TagPill(
 fun TagPillRow(
     tags: List<String>,
     modifier: Modifier = Modifier,
+    onTagClick: ((String) -> Unit)? = null,
 ) {
     if (tags.isEmpty()) return
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (onTagClick != null) 2.dp else 6.dp),
     ) {
         for (tag in tags) {
-            TagPill(name = tag)
+            TagPill(
+                name = tag,
+                onClick = if (onTagClick != null) { { onTagClick(tag) } } else null,
+            )
         }
     }
 }

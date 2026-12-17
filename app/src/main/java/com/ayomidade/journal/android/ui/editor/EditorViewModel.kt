@@ -1,21 +1,34 @@
 package com.ayomidade.journal.android.ui.editor
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalRepository
+import com.ayomidade.journal.android.media.MediaException
+import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.Mood
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class SaveStatus {
     IDLE,
@@ -36,8 +49,11 @@ data class EditorUiState(
     val allKnownTags: List<String> = emptyList(),
     val saveStatus: SaveStatus = SaveStatus.IDLE,
     val isCommitting: Boolean = false,
+    val attachments: List<Attachment> = emptyList(),
+    val isProcessingMedia: Boolean = false,
 ) {
     val isEditing: Boolean get() = entryId != null
+    val hasUnsavedDraftAttachments: Boolean get() = attachments.any { it.draftKey != null }
 }
 
 private data class EditorSnapshot(
@@ -50,12 +66,23 @@ private data class EditorSnapshot(
 
 class EditorViewModel(
     private val entryId: Long?,
+    private val initialDate: CalendarDate? = null,
     private val repository: JournalRepository,
+    private val attachmentRepository: AttachmentRepository,
+    private val mediaStore: MediaStore,
     private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(EditorUiState(entryId = entryId))
+    private val _uiState = MutableStateFlow(
+        EditorUiState(
+            entryId = entryId,
+            entryDate = initialDate ?: CalendarDate.today(),
+        ),
+    )
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
+
+    private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    val messages: SharedFlow<Int> = _messages.asSharedFlow()
 
     private var baseline: EditorSnapshot? = null
     private var autosaveJob: Job? = null
@@ -68,9 +95,15 @@ class EditorViewModel(
             }
         }
         viewModelScope.launch {
+            attachmentRepository.observeActiveForEditor(entryId).collect { list ->
+                _uiState.update { it.copy(attachments = list) }
+            }
+        }
+        viewModelScope.launch {
             val existing = entryId?.let { repository.getEntry(it) }
             val draft = repository.getDraft(entryId)
-            val defaultDate = CalendarDate.today()
+            val draftAttachmentCount = attachmentRepository.observeActiveCountForDraft(Draft.keyFor(entryId)).first()
+            val defaultDate = initialDate ?: CalendarDate.today()
 
             val base = if (existing != null) {
                 EditorSnapshot(
@@ -91,7 +124,7 @@ class EditorViewModel(
             }
             baseline = base
 
-            val useDraft = draft != null && (existing != null || draft.hasMeaningfulContent)
+            val useDraft = draft != null && (existing != null || draft.hasMeaningfulContent || draftAttachmentCount > 0)
             if (useDraft && draft != null) {
                 _uiState.update {
                     it.copy(
@@ -172,7 +205,7 @@ class EditorViewModel(
             if (pendingTag != null) current.tags + pendingTag else current.tags,
         )
 
-        if (current.title.isBlank() && current.body.isBlank()) {
+        if (current.title.isBlank() && current.body.isBlank() && current.attachments.isEmpty()) {
             onEmpty()
             return
         }
@@ -211,9 +244,107 @@ class EditorViewModel(
         suppressFlush = true
     }
 
+    fun onPhotosSelected(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessingMedia = true) }
+            try {
+                val result = attachmentRepository.addPhotosFromUris(entryId, uris)
+                if (result.addedCount > 0) {
+                    persistDraftImmediately()
+                }
+                when {
+                    result.limitReached -> _messages.tryEmit(R.string.media_limit_reached)
+                    result.skippedUnreadable > 0 -> _messages.tryEmit(
+                        if (result.addedCount == 0 && uris.size == 1) {
+                            R.string.media_unreadable_photo
+                        } else {
+                            R.string.media_some_photos_skipped
+                        },
+                    )
+                }
+            } catch (e: MediaException) {
+                _messages.tryEmit(mapMediaError(e))
+            } catch (_: Exception) {
+                _messages.tryEmit(R.string.media_unreadable_photo)
+            } finally {
+                _uiState.update { it.copy(isProcessingMedia = false) }
+            }
+        }
+    }
+
+    fun onCameraPhotoCaptured(tempFile: File) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessingMedia = true) }
+            try {
+                attachmentRepository.addPhotoFromCameraFile(entryId, tempFile)
+                persistDraftImmediately()
+            } catch (e: MediaException) {
+                _messages.tryEmit(mapMediaError(e))
+            } catch (_: Exception) {
+                _messages.tryEmit(R.string.media_camera_error)
+            } finally {
+                _uiState.update { it.copy(isProcessingMedia = false) }
+            }
+        }
+    }
+
+    fun onCameraPhotoCancelled(tempFile: File) {
+        applicationScope.launch(Dispatchers.IO) {
+            mediaStore.overwriteAndDelete(tempFile)
+        }
+    }
+
+    fun onVoiceNoteRecorded(
+        tempFile: File,
+        durationMs: Long,
+        wasInterrupted: Boolean,
+        reachedLimit: Boolean,
+    ) {
+        applicationScope.launch {
+            _uiState.update { it.copy(isProcessingMedia = true) }
+            try {
+                attachmentRepository.addVoiceNoteFromTempFile(entryId, tempFile, durationMs)
+                persistDraftImmediately()
+                when {
+                    reachedLimit -> _messages.tryEmit(R.string.media_recorder_saved_limit)
+                    wasInterrupted -> _messages.tryEmit(R.string.media_recorder_saved_interrupted)
+                }
+            } catch (e: MediaException) {
+                _messages.tryEmit(mapMediaError(e))
+            } catch (_: Exception) {
+                _messages.tryEmit(R.string.media_recorder_error)
+            } finally {
+                _uiState.update { it.copy(isProcessingMedia = false) }
+            }
+        }
+    }
+
+    private suspend fun persistDraftImmediately() {
+        val state = _uiState.value
+        val snapshot = state.toSnapshot()
+        repository.saveDraft(
+            entryId = state.entryId,
+            title = snapshot.title,
+            body = snapshot.body,
+            mood = snapshot.mood,
+            entryDate = snapshot.entryDate,
+            tags = snapshot.tags,
+        )
+        _uiState.update { it.copy(saveStatus = SaveStatus.SAVED) }
+    }
+
+    private fun mapMediaError(error: MediaException): Int = when (error) {
+        is MediaException.LimitReached -> R.string.media_limit_reached
+        is MediaException.LowSpace -> R.string.media_low_space
+        is MediaException.TooLarge -> R.string.media_photo_too_large
+        is MediaException.UnreadablePhoto -> R.string.media_unreadable_photo
+        else -> R.string.media_unreadable_photo
+    }
+
     /**
      * Immediately flushes any dirty draft onto the application coroutine scope so leaving the
-     * screen or locking the app on background never loses recent typing.
+     * screen or locking the app on background never loses recent typing or attached media.
      * Returns true if a non-empty draft was queued to save.
      */
     fun flushDraftOnLeave(): Boolean {
@@ -223,10 +354,12 @@ class EditorViewModel(
 
         val snapshot = state.toSnapshot()
         val base = baseline ?: return false
-        val isDirty = snapshot != base
+        val hasDraftAttachments = state.hasUnsavedDraftAttachments
+        val isDirty = snapshot != base || hasDraftAttachments
         val hasContent = snapshot.title.isNotBlank() ||
             snapshot.body.isNotBlank() ||
-            snapshot.tags.isNotEmpty()
+            snapshot.tags.isNotEmpty() ||
+            hasDraftAttachments
 
         return if (isDirty && (state.entryId != null || hasContent)) {
             applicationScope.launch {
@@ -240,7 +373,7 @@ class EditorViewModel(
                 )
             }
             true
-        } else if (!isDirty || (state.entryId == null && !hasContent)) {
+        } else if (!hasDraftAttachments && (!isDirty || (state.entryId == null && !hasContent))) {
             applicationScope.launch {
                 repository.deleteDraft(state.entryId)
             }
@@ -262,7 +395,8 @@ class EditorViewModel(
         val snapshot = state.toSnapshot()
 
         autosaveJob?.cancel()
-        val isDirty = snapshot != base
+        val hasDraftAttachments = state.hasUnsavedDraftAttachments
+        val isDirty = snapshot != base || hasDraftAttachments
         if (!isDirty) {
             _uiState.update { it.copy(saveStatus = SaveStatus.IDLE) }
             autosaveJob = viewModelScope.launch {
@@ -277,10 +411,12 @@ class EditorViewModel(
             val latest = _uiState.value
             if (suppressFlush) return@launch
             val latestSnap = latest.toSnapshot()
+            val latestDraftAttachments = latest.hasUnsavedDraftAttachments
             val hasContent = latestSnap.title.isNotBlank() ||
                 latestSnap.body.isNotBlank() ||
-                latestSnap.tags.isNotEmpty()
-            if (latestSnap != base && (latest.entryId != null || hasContent)) {
+                latestSnap.tags.isNotEmpty() ||
+                latestDraftAttachments
+            if ((latestSnap != base || latestDraftAttachments) && (latest.entryId != null || hasContent)) {
                 repository.saveDraft(
                     entryId = latest.entryId,
                     title = latestSnap.title,
@@ -290,7 +426,7 @@ class EditorViewModel(
                     tags = latestSnap.tags,
                 )
                 _uiState.update { it.copy(saveStatus = SaveStatus.SAVED) }
-            } else {
+            } else if (!latestDraftAttachments) {
                 repository.deleteDraft(latest.entryId)
                 _uiState.update { it.copy(saveStatus = SaveStatus.IDLE) }
             }
@@ -316,10 +452,15 @@ class EditorViewModel(
 
         fun factory(
             entryId: Long?,
+            initialDate: CalendarDate? = null,
             repository: JournalRepository,
+            attachmentRepository: AttachmentRepository,
+            mediaStore: MediaStore,
             applicationScope: CoroutineScope,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { EditorViewModel(entryId, repository, applicationScope) }
+            initializer {
+                EditorViewModel(entryId, initialDate, repository, attachmentRepository, mediaStore, applicationScope)
+            }
         }
     }
 }

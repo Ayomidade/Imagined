@@ -115,4 +115,110 @@ interface EntryDao {
         """,
     )
     suspend fun searchWithTags(ftsQuery: String): List<EntryWithTags>
+
+    // Calendar (covering index over entryDate and mood; never reads entry bodies)
+    @Query(
+        """
+        SELECT entryDate,
+               COUNT(*) AS entryCount,
+               AVG(CASE WHEN mood BETWEEN 1 AND 5 THEN mood END) AS averageMood
+        FROM entries
+        WHERE entryDate >= :startDate AND entryDate <= :endDate
+        GROUP BY entryDate
+        ORDER BY entryDate ASC
+        """,
+    )
+    fun observeMonthSummaries(
+        startDate: String,
+        endDate: String,
+    ): Flow<List<com.ayomidade.journal.android.model.CalendarDaySummary>>
+
+    @Query(
+        """
+        SELECT entryDate,
+               COUNT(*) AS entryCount,
+               AVG(CASE WHEN mood BETWEEN 1 AND 5 THEN mood END) AS averageMood
+        FROM entries
+        WHERE entryDate >= :startDate AND entryDate <= :endDate
+        GROUP BY entryDate
+        ORDER BY entryDate ASC
+        """,
+    )
+    suspend fun getMonthSummariesOnce(
+        startDate: String,
+        endDate: String,
+    ): List<com.ayomidade.journal.android.model.CalendarDaySummary>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE entryDate = :entryDate
+        ORDER BY createdAt DESC, id DESC
+        """,
+    )
+    fun observeEntriesForDate(entryDate: String): Flow<List<EntryWithTags>>
+
+    @Transaction
+    @Query("SELECT * FROM entries WHERE id IN (:entryIds)")
+    suspend fun getEntriesWithTagsByIds(entryIds: List<Long>): List<EntryWithTags>
+
+    // Tag management
+    @Query(
+        """
+        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(et.entryId) AS entryCount
+        FROM tags t
+        LEFT JOIN entry_tags et ON t.id = et.tagId
+        GROUP BY t.id
+        ORDER BY t.normalizedName ASC
+        """,
+    )
+    fun observeTagsWithCounts(): Flow<List<com.ayomidade.journal.android.model.TagWithCount>>
+
+    @Query(
+        """
+        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(et.entryId) AS entryCount
+        FROM tags t
+        LEFT JOIN entry_tags et ON t.id = et.tagId
+        WHERE t.id = :tagId
+        GROUP BY t.id
+        LIMIT 1
+        """,
+    )
+    suspend fun getTagWithCountById(tagId: Long): com.ayomidade.journal.android.model.TagWithCount?
+
+    @Query("SELECT * FROM tags WHERE id = :tagId LIMIT 1")
+    suspend fun getTagById(tagId: Long): TagEntity?
+
+    @Query("UPDATE tags SET name = :name, normalizedName = :normalizedName WHERE id = :tagId")
+    suspend fun updateTagName(tagId: Long, name: String, normalizedName: String)
+
+    @Query("DELETE FROM tags WHERE id = :tagId")
+    suspend fun deleteTagById(tagId: Long)
+
+    @Query("SELECT entryId FROM entry_tags WHERE tagId = :tagId")
+    suspend fun getEntryIdsForTag(tagId: Long): List<Long>
+
+    @Query("DELETE FROM entry_tags WHERE tagId = :tagId")
+    suspend fun deleteCrossRefsForTag(tagId: Long)
+
+    @Query("UPDATE entries SET updatedAt = :updatedAt WHERE id IN (:entryIds)")
+    suspend fun updateEntriesUpdatedAt(entryIds: List<Long>, updatedAt: Long)
+
+    @Query(
+        """
+        SELECT MAX(e.updatedAt)
+        FROM entries e
+        INNER JOIN entry_tags et ON et.entryId = e.id
+        WHERE et.tagId = :tagId
+        """,
+    )
+    suspend fun getMaxEntryUpdatedAtForTag(tagId: Long): Long?
+
+    // Parameterized raw queries for filtered keyset-paginated search
+    @androidx.room.RawQuery
+    suspend fun rawSearchEntries(query: androidx.sqlite.db.SupportSQLiteQuery): List<EntryEntity>
+
+    @androidx.room.RawQuery
+    suspend fun rawCountEntries(query: androidx.sqlite.db.SupportSQLiteQuery): Int
 }

@@ -206,9 +206,10 @@ class BackupCrypto(
     fun openEncryptingStream(
         output: OutputStream,
         passphrase: CharArray,
+        formatVersion: Int = CURRENT_FORMAT_VERSION,
         onKeyDerived: () -> Unit = {},
     ): ChunkedGcmOutputStream {
-        val header = newHeader()
+        val header = newHeader(formatVersion = formatVersion)
         val key = deriveKey(passphrase, header)
         onKeyDerived()
         try {
@@ -249,7 +250,7 @@ class BackupCrypto(
 
     companion object {
         val MAGIC: ByteArray = "AYOMBKUP".toByteArray(Charsets.US_ASCII)
-        const val CURRENT_FORMAT_VERSION = 1
+        const val CURRENT_FORMAT_VERSION = 2
         const val KDF_PBKDF2_SHA256 = "PBKDF2WithHmacSHA256"
         const val DEFAULT_ITERATIONS = 600_000
         const val MAX_ITERATIONS = 10_000_000

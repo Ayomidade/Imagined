@@ -13,13 +13,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -41,14 +48,19 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,12 +73,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.ayomidade.journal.android.AppContainer
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.model.Attachment
+import com.ayomidade.journal.android.model.AttachmentType
+import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.model.MediaStorageStats
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.security.BiometricAvailability
 import com.ayomidade.journal.android.security.BiometricHelper
 import com.ayomidade.journal.android.security.LockGateState
 import com.ayomidade.journal.android.ui.backup.BackupFlowHost
 import com.ayomidade.journal.android.ui.backup.BackupViewModel
+import com.ayomidade.journal.android.ui.calendar.CalendarScreen
+import com.ayomidade.journal.android.ui.calendar.CalendarViewModel
 import com.ayomidade.journal.android.ui.components.BrandMark
 import com.ayomidade.journal.android.ui.detail.EntryDetailScreen
 import com.ayomidade.journal.android.ui.detail.EntryDetailViewModel
@@ -79,11 +97,18 @@ import com.ayomidade.journal.android.ui.lock.LockScreen
 import com.ayomidade.journal.android.ui.lock.OnboardingScreen
 import com.ayomidade.journal.android.ui.lock.PinSetupScreen
 import com.ayomidade.journal.android.ui.lock.PostSetupRestoreScreen
+import com.ayomidade.journal.android.ui.media.PhotoViewerScreen
+import com.ayomidade.journal.android.ui.search.SearchScreen
+import com.ayomidade.journal.android.ui.search.SearchViewModel
 import com.ayomidade.journal.android.ui.settings.SettingsScreen
+import com.ayomidade.journal.android.ui.tags.TagsScreen
+import com.ayomidade.journal.android.ui.tags.TagsViewModel
 import com.ayomidade.journal.android.ui.theme.AyomidadeTheme
 import com.ayomidade.journal.android.ui.theme.BrandInk
 import com.ayomidade.journal.android.ui.theme.shouldUseDarkTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AyomidadeApp(
@@ -105,6 +130,29 @@ fun AyomidadeApp(
     val backupViewModel: BackupViewModel = viewModel(
         factory = BackupViewModel.factory { container.backupManager },
     )
+    val calendarViewModel: CalendarViewModel = viewModel(
+        factory = CalendarViewModel.factory(
+            repositoryProvider = { container.journalRepository },
+            attachmentRepositoryProvider = { container.attachmentRepository },
+            settingsRepositoryProvider = { container.settingsRepository },
+        ),
+    )
+    val searchViewModel: SearchViewModel = viewModel(
+        factory = SearchViewModel.factory(
+            repositoryProvider = { container.journalRepository },
+            attachmentRepositoryProvider = { container.attachmentRepository },
+        ),
+    )
+
+    val isLocked = gateState is LockGateState.Locked
+    LaunchedEffect(isLocked) {
+        if (isLocked) {
+            container.onLocked()
+            backupViewModel.onAppLocked()
+            calendarViewModel.resetOnLock()
+            searchViewModel.resetOnLock()
+        }
+    }
 
     val isGateVisible = gateState !is LockGateState.Unlocked
     val darkTheme = shouldUseDarkTheme(settings.themeMode)
@@ -159,6 +207,8 @@ fun AyomidadeApp(
                     windowSizeClass = windowSizeClass,
                     snackbarHostState = snackbarHostState,
                     backupViewModel = backupViewModel,
+                    calendarViewModel = calendarViewModel,
+                    searchViewModel = searchViewModel,
                     onRequestBiometricEnable = onRequestBiometricEnable,
                 )
             }
@@ -200,6 +250,8 @@ private fun UnlockedJournalShell(
     windowSizeClass: WindowSizeClass,
     snackbarHostState: SnackbarHostState,
     backupViewModel: BackupViewModel,
+    calendarViewModel: CalendarViewModel,
+    searchViewModel: SearchViewModel,
     onRequestBiometricEnable: (onVerified: () -> Unit) -> Unit,
 ) {
     val navController = rememberNavController()
@@ -207,19 +259,75 @@ private fun UnlockedJournalShell(
     val currentDestination = backStackEntry?.destination
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val timelineListState = rememberLazyListState()
     val entryCount by container.journalRepository.observeEntryCount().collectAsStateWithLifecycle(0)
+    val storageStats by container.attachmentRepository.observeStorageStats().collectAsStateWithLifecycle(
+        MediaStorageStats(attachmentCount = 0, totalBytes = 0L),
+    )
     val hasSafetySnapshot = remember(settings.safetySnapshotAt) {
         settings.safetySnapshotAt != null && container.backupManager.hasSafetySnapshot()
     }
 
     val useRail = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
+    val isExpanded = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Expanded
+    val photoColumns = when (windowSizeClass.widthSizeClass) {
+        WindowWidthSizeClass.Compact -> 2
+        WindowWidthSizeClass.Medium -> 3
+        else -> 4
+    }
     val isHome = currentDestination?.hasRoute<HomeRoute>() != false
+    val isCalendar = currentDestination?.hasRoute<CalendarRoute>() == true
+    val isSearch = currentDestination?.hasRoute<SearchRoute>() == true
     val isSettings = currentDestination?.hasRoute<SettingsRoute>() == true
-    val isTopLevel = isHome || isSettings
+    val isTopLevel = isHome || isCalendar || isSearch || isSettings
+
+    LaunchedEffect(Unit) {
+        calendarViewModel.activate()
+        searchViewModel.activate()
+        withContext(Dispatchers.IO) {
+            runCatching {
+                container.attachmentRepository.purgeExpiredPendingDeletes()
+                container.attachmentRepository.runOrphanCleanup()
+            }
+        }
+    }
+
+    val storageBytes by produceState(
+        initialValue = 0L to -1L,
+        key1 = storageStats,
+        key2 = hasSafetySnapshot,
+        key3 = isSettings,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val used = runCatching {
+                container.attachmentRepository.getEncryptedStorageUsedBytes()
+            }.getOrDefault(0L)
+            val free = runCatching {
+                container.attachmentRepository.getFreeSpaceBytes()
+            }.getOrDefault(-1L)
+            used to free
+        }
+    }
+
+    var viewerState by remember { mutableStateOf<Pair<List<Attachment>, Int>?>(null) }
 
     val homeViewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.factory(container.journalRepository, container.settingsRepository),
+        factory = HomeViewModel.factory(
+            repository = container.journalRepository,
+            attachmentRepository = container.attachmentRepository,
+            settingsRepository = container.settingsRepository,
+        ),
     )
+
+    fun showMessage(messageRes: Int) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = context.getString(messageRes),
+                duration = SnackbarDuration.Short,
+            )
+        }
+    }
 
     fun navigateTopLevel(route: Any) {
         navController.navigate(route) {
@@ -231,9 +339,16 @@ private fun UnlockedJournalShell(
         }
     }
 
+    fun openSearchWithTag(tagName: String) {
+        searchViewModel.openWithTag(tagName)
+        navigateTopLevel(SearchRoute)
+    }
+
     fun deleteEntryWithUndo(entryId: Long, popBackAfterDelete: Boolean) {
         scope.launch {
+            container.voiceNotePlayer.stop()
             val snapshot = container.journalRepository.deleteEntry(entryId) ?: return@launch
+            searchViewModel.refreshIfActive()
             if (popBackAfterDelete) {
                 navController.popBackStack()
             }
@@ -245,9 +360,32 @@ private fun UnlockedJournalShell(
             )
             if (result == SnackbarResult.ActionPerformed) {
                 val restoredId = container.journalRepository.restoreEntry(snapshot)
+                searchViewModel.refreshIfActive()
                 if (useRail) {
                     homeViewModel.selectEntry(restoredId)
                 }
+            } else {
+                container.journalRepository.purgeDeletedEntryAttachments(snapshot)
+            }
+        }
+    }
+
+    fun removeAttachmentWithUndo(attachment: Attachment) {
+        scope.launch {
+            if (attachment.type == AttachmentType.AUDIO) {
+                container.voiceNotePlayer.stop()
+            }
+            container.attachmentRepository.markPendingDelete(attachment.id)
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = context.getString(R.string.media_removed_snackbar),
+                actionLabel = context.getString(R.string.action_undo),
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                container.attachmentRepository.undoPendingDelete(attachment.id)
+            } else {
+                container.attachmentRepository.purgePendingDelete(attachment.id, attachment.uuid)
             }
         }
     }
@@ -267,7 +405,8 @@ private fun UnlockedJournalShell(
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Row(modifier = Modifier.fillMaxSize()) {
         if (useRail && isTopLevel) {
             NavigationRail(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -292,35 +431,69 @@ private fun UnlockedJournalShell(
                     }
                 },
             ) {
-                Spacer(modifier = Modifier.height(8.dp))
-                NavigationRailItem(
-                    selected = isHome,
-                    onClick = { navigateTopLevel(HomeRoute) },
-                    icon = {
-                        Icon(
-                            imageVector = if (isHome) Icons.Rounded.Book else Icons.Outlined.Book,
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.nav_journal)) },
-                    colors = railItemColors,
-                    modifier = Modifier.testTag("nav_rail_journal"),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                NavigationRailItem(
-                    selected = isSettings,
-                    onClick = { navigateTopLevel(SettingsRoute) },
-                    icon = {
-                        Icon(
-                            imageVector = if (isSettings) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.nav_settings)) },
-                    colors = railItemColors,
-                    modifier = Modifier.testTag("nav_rail_settings"),
-                )
-                Spacer(modifier = Modifier.weight(1f))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    NavigationRailItem(
+                        selected = isHome,
+                        onClick = { navigateTopLevel(HomeRoute) },
+                        icon = {
+                            Icon(
+                                imageVector = if (isHome) Icons.Rounded.Book else Icons.Outlined.Book,
+                                contentDescription = null,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.nav_timeline), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = railItemColors,
+                        modifier = Modifier.testTag("nav_rail_timeline"),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    NavigationRailItem(
+                        selected = isCalendar,
+                        onClick = { navigateTopLevel(CalendarRoute) },
+                        icon = {
+                            Icon(
+                                imageVector = if (isCalendar) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.nav_calendar), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = railItemColors,
+                        modifier = Modifier.testTag("nav_rail_calendar"),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    NavigationRailItem(
+                        selected = isSearch,
+                        onClick = { navigateTopLevel(SearchRoute) },
+                        icon = {
+                            Icon(
+                                imageVector = if (isSearch) Icons.Rounded.Search else Icons.Outlined.Search,
+                                contentDescription = null,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.nav_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = railItemColors,
+                        modifier = Modifier.testTag("nav_rail_search"),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    NavigationRailItem(
+                        selected = isSettings,
+                        onClick = { navigateTopLevel(SettingsRoute) },
+                        icon = {
+                            Icon(
+                                imageVector = if (isSettings) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                contentDescription = null,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.nav_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = railItemColors,
+                        modifier = Modifier.testTag("nav_rail_settings"),
+                    )
+                }
                 IconButton(
                     onClick = container.appLockManager::lockIfUnlocked,
                     modifier = Modifier
@@ -342,7 +515,11 @@ private fun UnlockedJournalShell(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                if (viewerState == null) {
+                    SnackbarHost(hostState = snackbarHostState)
+                }
+            },
             floatingActionButton = {
                 if (!useRail && isHome) {
                     FloatingActionButton(
@@ -375,9 +552,56 @@ private fun UnlockedJournalShell(
                                     contentDescription = null,
                                 )
                             },
-                            label = { Text(stringResource(R.string.nav_journal)) },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.nav_timeline),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             colors = navItemColors,
-                            modifier = Modifier.testTag("nav_bar_journal"),
+                            modifier = Modifier.testTag("nav_bar_timeline"),
+                        )
+                        NavigationBarItem(
+                            selected = isCalendar,
+                            onClick = { navigateTopLevel(CalendarRoute) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (isCalendar) Icons.Rounded.CalendarMonth else Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.nav_calendar),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            colors = navItemColors,
+                            modifier = Modifier.testTag("nav_bar_calendar"),
+                        )
+                        NavigationBarItem(
+                            selected = isSearch,
+                            onClick = { navigateTopLevel(SearchRoute) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (isSearch) Icons.Rounded.Search else Icons.Outlined.Search,
+                                    contentDescription = null,
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.nav_search),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            colors = navItemColors,
+                            modifier = Modifier.testTag("nav_bar_search"),
                         )
                         NavigationBarItem(
                             selected = isSettings,
@@ -388,7 +612,14 @@ private fun UnlockedJournalShell(
                                     contentDescription = null,
                                 )
                             },
-                            label = { Text(stringResource(R.string.nav_settings)) },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.nav_settings),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             colors = navItemColors,
                             modifier = Modifier.testTag("nav_bar_settings"),
                         )
@@ -405,6 +636,10 @@ private fun UnlockedJournalShell(
                     HomeScreen(
                         viewModel = homeViewModel,
                         isTwoPane = useRail,
+                        photoColumns = photoColumns,
+                        bitmapCache = container.mediaBitmapCache,
+                        voiceNotePlayer = container.voiceNotePlayer,
+                        onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
                         onOpenEntry = { entryId ->
                             navController.navigate(DetailRoute(entryId = entryId))
                         },
@@ -422,6 +657,71 @@ private fun UnlockedJournalShell(
                         },
                         onBackupNow = backupViewModel::startExport,
                         onLockNow = container.appLockManager::lockIfUnlocked,
+                        listState = timelineListState,
+                        onTagClick = ::openSearchWithTag,
+                    )
+                }
+
+                composable<CalendarRoute> {
+                    CalendarScreen(
+                        viewModel = calendarViewModel,
+                        isExpanded = isExpanded,
+                        isWideLayout = useRail,
+                        photoColumns = photoColumns,
+                        bitmapCache = container.mediaBitmapCache,
+                        voiceNotePlayer = container.voiceNotePlayer,
+                        onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
+                        onOpenEntry = { entryId ->
+                            navController.navigate(DetailRoute(entryId = entryId))
+                        },
+                        onWriteForDay = { date ->
+                            navController.navigate(EditorRoute(entryId = null, initialDateIso = date.toIsoString()))
+                        },
+                        onEditEntry = { entryId ->
+                            navController.navigate(EditorRoute(entryId = entryId))
+                        },
+                        onDeleteEntry = { entryId ->
+                            calendarViewModel.selectEntry(null)
+                            deleteEntryWithUndo(entryId, popBackAfterDelete = false)
+                        },
+                        onTagClick = ::openSearchWithTag,
+                    )
+                }
+
+                composable<SearchRoute> {
+                    SearchScreen(
+                        viewModel = searchViewModel,
+                        isTwoPane = useRail,
+                        photoColumns = photoColumns,
+                        bitmapCache = container.mediaBitmapCache,
+                        voiceNotePlayer = container.voiceNotePlayer,
+                        onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
+                        onOpenEntry = { entryId ->
+                            navController.navigate(DetailRoute(entryId = entryId))
+                        },
+                        onEditEntry = { entryId ->
+                            navController.navigate(EditorRoute(entryId = entryId))
+                        },
+                        onDeleteEntry = { entryId ->
+                            searchViewModel.selectEntry(null)
+                            deleteEntryWithUndo(entryId, popBackAfterDelete = false)
+                        },
+                        onManageTags = {
+                            navController.navigate(TagsRoute)
+                        },
+                        onTagClick = ::openSearchWithTag,
+                    )
+                }
+
+                composable<TagsRoute> {
+                    val tagsViewModel: TagsViewModel = viewModel(
+                        factory = TagsViewModel.factory(container.journalRepository),
+                    )
+                    TagsScreen(
+                        viewModel = tagsViewModel,
+                        onBack = { navController.popBackStack() },
+                        onTagClick = ::openSearchWithTag,
+                        onShowMessage = ::showMessage,
                     )
                 }
 
@@ -429,54 +729,66 @@ private fun UnlockedJournalShell(
                     val route = entry.toRoute<DetailRoute>()
                     val detailViewModel: EntryDetailViewModel = viewModel(
                         key = "detail_${route.entryId}",
-                        factory = EntryDetailViewModel.factory(route.entryId, container.journalRepository),
+                        factory = EntryDetailViewModel.factory(
+                            entryId = route.entryId,
+                            repository = container.journalRepository,
+                            attachmentRepository = container.attachmentRepository,
+                        ),
                     )
                     EntryDetailScreen(
                         viewModel = detailViewModel,
+                        bitmapCache = container.mediaBitmapCache,
+                        voiceNotePlayer = container.voiceNotePlayer,
+                        photoColumns = photoColumns,
+                        onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
                         onBack = { navController.popBackStack() },
                         onEdit = { entryId -> navController.navigate(EditorRoute(entryId = entryId)) },
                         onDelete = { entryId ->
                             deleteEntryWithUndo(entryId, popBackAfterDelete = true)
                         },
+                        onTagClick = ::openSearchWithTag,
                     )
                 }
 
                 composable<EditorRoute> { entry ->
                     val route = entry.toRoute<EditorRoute>()
+                    val initialDate = CalendarDate.parseOrNull(route.initialDateIso)
                     val editorViewModel: EditorViewModel = viewModel(
-                        key = "editor_${route.entryId ?: "new"}",
+                        key = "editor_${route.entryId ?: "new"}_${route.initialDateIso.orEmpty()}",
                         factory = EditorViewModel.factory(
                             entryId = route.entryId,
+                            initialDate = initialDate,
                             repository = container.journalRepository,
+                            attachmentRepository = container.attachmentRepository,
+                            mediaStore = container.mediaStore,
                             applicationScope = container.applicationScope,
                         ),
                     )
                     EditorScreen(
                         viewModel = editorViewModel,
+                        bitmapCache = container.mediaBitmapCache,
+                        mediaStore = container.mediaStore,
+                        voiceNotePlayer = container.voiceNotePlayer,
+                        appLockManager = container.appLockManager,
+                        photoColumns = photoColumns,
+                        onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
+                        onRemoveAttachment = ::removeAttachmentWithUndo,
+                        onShowMessage = ::showMessage,
                         onClose = { draftSaved ->
                             navController.popBackStack()
                             if (draftSaved) {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        message = context.getString(R.string.draft_saved_snackbar),
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                }
+                                showMessage(R.string.draft_saved_snackbar)
                             }
                         },
                         onSaved = { savedId ->
+                            searchViewModel.refreshIfActive()
                             if (useRail) {
                                 homeViewModel.selectEntry(savedId)
                             }
                             navController.popBackStack()
                         },
                         onEmptySaveAttempt = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    message = context.getString(R.string.editor_empty_save_hint),
-                                    duration = SnackbarDuration.Short,
-                                )
-                            }
+                            showMessage(R.string.editor_empty_save_hint)
                         },
                         onDeleteExisting = { entryId ->
                             // Return directly to Home after deleting from the editor.
@@ -490,6 +802,9 @@ private fun UnlockedJournalShell(
                     SettingsScreen(
                         settings = settings,
                         currentEntryCount = entryCount,
+                        attachmentCount = storageStats.attachmentCount,
+                        usedMediaBytes = storageBytes.first,
+                        freeSpaceBytes = storageBytes.second,
                         hasSafetySnapshot = hasSafetySnapshot,
                         biometricAvailability = biometricAvailability,
                         isWideLayout = useRail,
@@ -501,6 +816,7 @@ private fun UnlockedJournalShell(
                                 backupViewModel.promptUndoRestore(snapshotAt, settings.safetySnapshotEntryCount)
                             }
                         },
+                        onDeleteSafetySnapshot = backupViewModel::promptDeleteSnapshot,
                         onToggleBiometric = { enable ->
                             if (enable) {
                                 onRequestBiometricEnable {
@@ -531,6 +847,12 @@ private fun UnlockedJournalShell(
                                 container.settingsRepository.setDynamicColor(enabled)
                             }
                         },
+                        onSelectWeekStart = { weekStart ->
+                            scope.launch {
+                                container.settingsRepository.setWeekStart(weekStart)
+                            }
+                        },
+                        onOpenTags = { navController.navigate(TagsRoute) },
                     )
                 }
 
@@ -551,6 +873,35 @@ private fun UnlockedJournalShell(
                     )
                 }
             }
+        }
+    }
+
+        val activeViewer = viewerState
+        if (activeViewer != null) {
+            val (photos, initialIndex) = activeViewer
+            PhotoViewerScreen(
+                photos = photos,
+                initialIndex = initialIndex,
+                bitmapCache = container.mediaBitmapCache,
+                onDeletePhoto = { deleted ->
+                    val deletedIdx = photos.indexOfFirst { it.id == deleted.id }
+                    val remaining = photos.filterNot { it.id == deleted.id }
+                    viewerState = if (remaining.isEmpty()) {
+                        null
+                    } else {
+                        val nextIdx = if (deletedIdx >= 0) deletedIdx.coerceAtMost(remaining.lastIndex) else 0
+                        remaining to nextIdx
+                    }
+                    removeAttachmentWithUndo(deleted)
+                },
+                onClose = { viewerState = null },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
+            )
         }
     }
 }

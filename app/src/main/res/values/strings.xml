@@ -3,7 +3,9 @@
     <string name="brand_mark_cd">Ayomidade journal mark</string>
 
     <!-- Navigation -->
-    <string name="nav_journal">Journal</string>
+    <string name="nav_timeline">Timeline</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
     <string name="action_back">Go back</string>
     <string name="action_close">Close</string>
@@ -114,7 +116,7 @@
     <string name="editor_status_saving">Saving...</string>
     <string name="editor_status_saved">Saved</string>
     <string name="editor_status_draft_restored">Draft restored</string>
-    <string name="editor_empty_save_hint">Write a title or a line before saving.</string>
+    <string name="editor_empty_save_hint">Write a title, a line, or add an attachment before saving.</string>
     <string name="editor_tags_label">Tags</string>
     <string name="editor_tags_placeholder">Add a tag</string>
     <string name="editor_tag_add_cd">Add tag</string>
@@ -125,7 +127,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_section_privacy">Privacy and lock</string>
     <string name="settings_section_appearance">Appearance</string>
-    <string name="settings_section_coming_soon">Coming in later phases</string>
+    <string name="settings_section_storage">Storage</string>
     <string name="settings_section_about">About</string>
 
     <string name="settings_biometric_title">Biometric unlock</string>
@@ -152,11 +154,14 @@
     <string name="settings_dynamic_color_subtitle">Match colors to your wallpaper instead of ink and cream.</string>
     <string name="settings_dynamic_color_unavailable">Requires Android 12 or newer.</string>
 
-    <string name="settings_coming_photos_title">Photos</string>
-    <string name="settings_coming_photos_subtitle">Attach private photos to entries in a later update.</string>
-    <string name="settings_coming_voice_title">Voice notes</string>
-    <string name="settings_coming_voice_subtitle">Record private audio notes in a later update.</string>
-    <string name="settings_coming_badge">Soon</string>
+    <string name="settings_storage_media_title">Photos and voice notes</string>
+    <string name="settings_storage_media_empty">No attachments saved yet.</string>
+    <plurals name="settings_storage_media_summary">
+        <item quantity="one">%1$d attachment using %2$s (encrypted)</item>
+        <item quantity="other">%1$d attachments using %2$s (encrypted)</item>
+    </plurals>
+    <string name="settings_storage_free_title">Free space on device</string>
+    <string name="settings_storage_free_value">%1$s available</string>
 
     <string name="settings_about_offline_title">Fully offline</string>
     <string name="settings_about_offline_subtitle">Version %1$s. No internet permission. Database encrypted on this device.</string>
@@ -257,4 +262,180 @@
     <string name="post_setup_subtitle">Start fresh with a blank page, or restore an encrypted backup from another phone.</string>
     <string name="post_setup_start_writing">Start writing</string>
     <string name="post_setup_note">You can also back up or restore anytime from Settings.</string>
+
+    <!-- Backup v2 additions -->
+    <string name="backup_action_delete_snapshot">Delete safety copy</string>
+    <string name="backup_action_delete_snapshot_subtitle">Free space used by the copy saved before your last replace.</string>
+    <string name="backup_confirm_delete_snapshot_title">Delete safety copy?</string>
+    <string name="backup_confirm_delete_snapshot_message">You will no longer be able to undo your last replace restore.</string>
+    <string name="backup_snapshot_deleted_snackbar">Safety copy deleted.</string>
+    <string name="backup_estimate_size">Estimated size: %1$s</string>
+    <string name="backup_preview_attachments_label">Attachments</string>
+    <string name="backup_preview_attachments_none">None</string>
+    <plurals name="backup_preview_attachments_value">
+        <item quantity="one">%1$d item (%2$s)</item>
+        <item quantity="other">%1$d items (%2$s)</item>
+    </plurals>
+    <string name="backup_stage_staging_media">Preparing photos and voice notes...</string>
+    <string name="backup_progress_bytes">%1$s of %2$s</string>
+    <string name="backup_cancelled_snackbar">Cancelled.</string>
+    <string name="backup_error_missing_media">One or more attachment files are missing and could not be backed up.</string>
+
+    <!-- Photos and Voice Notes -->
+    <string name="media_section_label">Attachments</string>
+    <string name="media_counter">%1$d of %2$d</string>
+    <string name="media_add_photo_library">Photo from library</string>
+    <string name="media_add_take_photo">Take photo</string>
+    <string name="media_add_record_voice">Record voice note</string>
+    <string name="media_limit_reached">You can attach up to 6 items to an entry.</string>
+    <string name="media_mic_permission_title">Microphone access</string>
+    <string name="media_mic_permission_message">To record a voice note, allow the microphone.</string>
+    <string name="media_mic_permission_allow">Allow</string>
+    <string name="media_mic_permission_denied_message">Microphone permission is turned off. Open app settings to allow it when you want to record a voice note.</string>
+    <string name="media_open_settings">Open settings</string>
+    <string name="media_file_missing">This file is missing.</string>
+    <string name="media_low_space">Your phone is almost full. Free some space before adding more.</string>
+    <string name="media_unreadable_photo">Could not read that photo.</string>
+    <string name="media_some_photos_skipped">Some selected photos could not be read and were skipped.</string>
+    <string name="media_camera_unavailable">No camera app was found on this device.</string>
+    <string name="media_camera_error">Could not save the photo from the camera.</string>
+    <string name="media_photo_too_large">That photo is too large to save.</string>
+    <string name="media_processing">Encrypting attachment...</string>
+    <string name="media_removed_snackbar">Attachment removed.</string>
+    <string name="media_remove_cd">Remove attachment</string>
+    <string name="media_photo_cd">Photo %1$d of %2$d. Tap to view.</string>
+    <string name="media_photo_missing_cd">Missing photo</string>
+    <string name="media_viewer_counter">%1$d of %2$d</string>
+    <string name="media_viewer_delete_title">Remove this photo?</string>
+    <string name="media_viewer_delete_message">You can undo right away from the message at the bottom.</string>
+    <string name="media_voice_note_label">Voice note</string>
+    <string name="media_voice_play_cd">Play voice note</string>
+    <string name="media_voice_pause_cd">Pause voice note</string>
+    <string name="media_voice_seek_cd">Voice note position</string>
+    <string name="media_recorder_title">Record voice note</string>
+    <string name="media_recorder_paused">Paused</string>
+    <string name="media_recorder_warning">15 seconds left</string>
+    <string name="media_recorder_timer">%1$s / %2$s</string>
+    <string name="media_recorder_pause">Pause</string>
+    <string name="media_recorder_resume">Resume</string>
+    <string name="media_recorder_save">Stop and save</string>
+    <string name="media_recorder_discard">Discard</string>
+    <string name="media_recorder_error">Could not record audio. Please try again.</string>
+    <string name="media_recorder_saved_interrupted">Recording stopped and saved.</string>
+    <string name="media_recorder_saved_limit">Reached the 2-minute limit. Voice note saved.</string>
+    <string name="media_timeline_photos_cd">%1$d photos attached</string>
+    <string name="media_timeline_audio_cd">%1$d voice notes attached</string>
+
+    <!-- Timeline Polish -->
+    <string name="timeline_jump_to_date_cd">Jump to date</string>
+    <string name="timeline_jump_to_date_confirm">Jump</string>
+    <string name="tag_filter_open_cd">Filter entries by tag %1$s</string>
+
+    <!-- Settings additions -->
+    <string name="settings_section_journal">Journal</string>
+    <string name="settings_week_start_title">Week starts on</string>
+    <string name="settings_week_start_monday">Monday</string>
+    <string name="settings_week_start_sunday">Sunday</string>
+    <string name="settings_tags_title">Tags</string>
+    <string name="settings_tags_subtitle">Rename, merge, or remove tags.</string>
+
+    <!-- Calendar -->
+    <string name="calendar_title">Calendar</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_prev_month_cd">Previous month</string>
+    <string name="calendar_next_month_cd">Next month</string>
+    <string name="calendar_pick_month_year_cd">%1$s. Tap to choose month and year.</string>
+    <string name="calendar_picker_title">Choose month and year</string>
+    <string name="calendar_picker_prev_year_cd">Previous year</string>
+    <string name="calendar_picker_next_year_cd">Next year</string>
+    <string name="calendar_write_for_day">Write for this day</string>
+    <string name="calendar_select_day_prompt">Tap a day to view its entries or start writing.</string>
+    <string name="calendar_no_entries_for_day">No entries for this day.</string>
+    <string name="calendar_future_day_hint">Entries for future days cannot be created here.</string>
+    <string name="calendar_back_to_day_cd">Back to day entries</string>
+    <string name="calendar_legend_no_mood">Amber ring means no mood recorded</string>
+    <plurals name="calendar_day_entry_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="calendar_day_cd_with_mood">
+        <item quantity="one">%1$s, %2$d entry, average mood %3$s</item>
+        <item quantity="other">%1$s, %2$d entries, average mood %3$s</item>
+    </plurals>
+    <plurals name="calendar_day_cd_no_mood">
+        <item quantity="one">%1$s, %2$d entry, no mood</item>
+        <item quantity="other">%1$s, %2$d entries, no mood</item>
+    </plurals>
+    <string name="calendar_day_cd_empty">%1$s, no entries</string>
+
+    <!-- Search -->
+    <string name="search_title">Search</string>
+    <string name="search_placeholder">Search entries</string>
+    <string name="search_clear_query_cd">Clear search</string>
+    <string name="search_empty_prompt">Search your words, tags or moods.</string>
+    <string name="search_no_results">Nothing matches. Try fewer filters.</string>
+    <string name="search_loading_cd">Searching entries</string>
+    <string name="search_clear_all">Clear all</string>
+    <string name="search_filters_button">Filters</string>
+    <string name="search_filters_count">Filters (%1$d)</string>
+    <string name="search_filters_title">Filter entries</string>
+    <string name="search_filters_done">Done</string>
+    <string name="search_filter_tags">Tags</string>
+    <string name="search_filter_tags_count">Tags (%1$d)</string>
+    <string name="search_filter_tags_empty">No tags yet.</string>
+    <string name="search_filter_tags_any">Any</string>
+    <string name="search_filter_tags_all">All</string>
+    <string name="search_filter_manage_tags">Manage tags</string>
+    <string name="search_filter_mood">Mood</string>
+    <string name="search_filter_mood_from">From</string>
+    <string name="search_filter_mood_to">To</string>
+    <string name="search_filter_mood_range">%1$s to %2$s</string>
+    <string name="search_filter_mood_from_only">%1$s and up</string>
+    <string name="search_filter_mood_to_only">Up to %1$s</string>
+    <string name="search_filter_date">Date</string>
+    <string name="search_filter_date_7d">Last 7 days</string>
+    <string name="search_filter_date_30d">Last 30 days</string>
+    <string name="search_filter_date_year">This year</string>
+    <string name="search_filter_date_custom">Custom range</string>
+    <string name="search_filter_date_picker_title">Choose date range</string>
+    <string name="search_filter_media">Media</string>
+    <string name="search_filter_has_photos">Has photos</string>
+    <string name="search_filter_has_voice">Has voice notes</string>
+    <string name="search_sort_newest">Newest first</string>
+    <string name="search_sort_oldest">Oldest first</string>
+    <string name="search_select_entry_prompt">Select a search result to read it here.</string>
+    <plurals name="search_results_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+
+    <!-- Tag Management -->
+    <string name="tags_title">Tags</string>
+    <string name="tags_empty_title">No tags yet</string>
+    <string name="tags_empty_subtitle">Add tags when writing an entry to organize and filter your journal.</string>
+    <string name="tags_sort_name">Name</string>
+    <string name="tags_sort_count">Count</string>
+    <string name="tags_more_actions_cd">Tag actions for %1$s</string>
+    <string name="tags_action_rename">Rename</string>
+    <string name="tags_action_merge">Merge into another</string>
+    <string name="tags_action_delete">Delete</string>
+    <string name="tags_rename_title">Rename tag</string>
+    <string name="tags_rename_label">Tag name</string>
+    <string name="tags_rename_confirm">Rename</string>
+    <string name="tags_rename_invalid">Enter a valid tag name.</string>
+    <string name="tags_conflict_title">Tag already exists</string>
+    <string name="tags_conflict_message">A tag named %1$s already exists. Merge %2$s into %1$s instead?</string>
+    <string name="tags_merge_title">Merge %1$s into</string>
+    <string name="tags_merge_confirm_title">Merge tags?</string>
+    <string name="tags_merge_confirm_message">Entries tagged with %1$s will be tagged with %2$s instead, and %1$s will be removed. No entries are deleted.</string>
+    <string name="tags_merge_confirm_button">Merge</string>
+    <string name="tags_merge_no_targets">No other tags to merge into.</string>
+    <string name="tags_delete_title">Delete %1$s?</string>
+    <plurals name="tags_delete_message">
+        <item quantity="one">This removes the tag from %1$d entry. The entries stay.</item>
+        <item quantity="other">This removes the tag from %1$d entries. The entries stay.</item>
+    </plurals>
+    <string name="tags_renamed_snackbar">Tag renamed.</string>
+    <string name="tags_merged_snackbar">Tags merged.</string>
+    <string name="tags_deleted_snackbar">Tag deleted.</string>
 </resources>

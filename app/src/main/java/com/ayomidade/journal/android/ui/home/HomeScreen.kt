@@ -1,6 +1,7 @@
 package com.ayomidade.journal.android.ui.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,16 +21,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +44,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,21 +65,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.media.MediaBitmapCache
+import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.DayGroup
 import com.ayomidade.journal.android.model.Draft
+import com.ayomidade.journal.android.model.EntryAttachmentCounts
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.ui.backup.BackupReminderCard
 import com.ayomidade.journal.android.ui.components.BrandMark
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
+import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
+import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     isTwoPane: Boolean,
+    photoColumns: Int,
+    bitmapCache: MediaBitmapCache,
+    voiceNotePlayer: VoiceNotePlayer,
+    onOpenPhotoViewer: (photos: List<Attachment>, index: Int) -> Unit,
     onOpenEntry: (Long) -> Unit,
     onNewEntry: () -> Unit,
     onResumeDraft: (Draft) -> Unit,
@@ -76,8 +100,51 @@ fun HomeScreen(
     onBackupNow: () -> Unit,
     onLockNow: () -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    onTagClick: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
+    var showJumpToDate by remember { mutableStateOf(false) }
+
+    val contentForJump = state as? HomeUiState.Content
+    if (showJumpToDate && contentForJump != null) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = CalendarDate.today().toUtcStartOfDayMillis(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showJumpToDate = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showJumpToDate = false
+                        val millis = pickerState.selectedDateMillis ?: return@TextButton
+                        val target = CalendarDate.fromUtcMillis(millis)
+                        val index = findTimelineIndexForDate(contentForJump, target) ?: return@TextButton
+                        scope.launch {
+                            if (reducedMotion) {
+                                listState.scrollToItem(index)
+                            } else {
+                                listState.animateScrollToItem(index)
+                            }
+                        }
+                    },
+                    enabled = pickerState.selectedDateMillis != null,
+                    modifier = Modifier.testTag("home_jump_date_confirm"),
+                ) {
+                    Text(stringResource(R.string.timeline_jump_to_date_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showJumpToDate = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
 
     if (isTwoPane) {
         Row(
@@ -91,12 +158,19 @@ fun HomeScreen(
                     .widthIn(min = 300.dp, max = 440.dp)
                     .fillMaxHeight(),
             ) {
-                TimelineHeader(showLockAction = false, onLockNow = onLockNow)
+                TimelineHeader(
+                    showJumpToDate = contentForJump != null,
+                    onJumpToDate = { showJumpToDate = true },
+                    showLockAction = false,
+                    onLockNow = onLockNow,
+                )
                 TimelineBody(
                     state = state,
+                    listState = listState,
                     selectedEntryId = (state as? HomeUiState.Content)?.selectedEntry?.id,
                     isTwoPane = true,
                     onEntryClick = { entry -> viewModel.selectEntry(entry.id) },
+                    onTagClick = onTagClick,
                     onNewEntry = onNewEntry,
                     onResumeDraft = onResumeDraft,
                     onDiscardDraft = viewModel::discardDraft,
@@ -112,13 +186,20 @@ fun HomeScreen(
                     .background(LocalBrandAccents.current.pageSurface)
                     .statusBarsPadding(),
             ) {
-                val selected = (state as? HomeUiState.Content)?.selectedEntry
+                val contentState = state as? HomeUiState.Content
+                val selected = contentState?.selectedEntry
                 if (selected != null) {
                     EntryDetailPane(
                         entry = selected,
+                        attachments = contentState.selectedEntryAttachments,
+                        bitmapCache = bitmapCache,
+                        voiceNotePlayer = voiceNotePlayer,
+                        photoColumns = photoColumns,
+                        onOpenPhotoViewer = onOpenPhotoViewer,
                         showInlineActions = true,
                         onEdit = { onEditEntry(selected.id) },
                         onDelete = { onDeleteEntry(selected.id) },
+                        onTagClick = onTagClick,
                     )
                 } else {
                     TwoPaneEmptyDetail(
@@ -134,12 +215,19 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            TimelineHeader(showLockAction = true, onLockNow = onLockNow)
+            TimelineHeader(
+                showJumpToDate = contentForJump != null,
+                onJumpToDate = { showJumpToDate = true },
+                showLockAction = true,
+                onLockNow = onLockNow,
+            )
             TimelineBody(
                 state = state,
+                listState = listState,
                 selectedEntryId = null,
                 isTwoPane = false,
                 onEntryClick = { entry -> onOpenEntry(entry.id) },
+                onTagClick = onTagClick,
                 onNewEntry = onNewEntry,
                 onResumeDraft = onResumeDraft,
                 onDiscardDraft = viewModel::discardDraft,
@@ -150,8 +238,30 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Returns the LazyColumn item index of the day header matching [targetDate], or the closest
+ * earlier day group if no entry falls on [targetDate] (or the oldest group if all are newer).
+ */
+internal fun findTimelineIndexForDate(
+    content: HomeUiState.Content,
+    targetDate: CalendarDate,
+): Int? {
+    if (content.dayGroups.isEmpty()) return null
+    val targetGroupIndex = content.dayGroups.indexOfFirst { it.date <= targetDate }
+        .let { if (it >= 0) it else content.dayGroups.lastIndex }
+    var itemIndex = 0
+    if (content.showBackupReminder) itemIndex++
+    if (content.pendingDraft != null) itemIndex++
+    for (i in 0 until targetGroupIndex) {
+        itemIndex += 1 + content.dayGroups[i].entries.size
+    }
+    return itemIndex
+}
+
 @Composable
 private fun TimelineHeader(
+    showJumpToDate: Boolean,
+    onJumpToDate: () -> Unit,
     showLockAction: Boolean,
     onLockNow: () -> Unit,
 ) {
@@ -172,27 +282,44 @@ private fun TimelineHeader(
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        if (showLockAction) {
-            IconButton(
-                onClick = onLockNow,
-                modifier = Modifier.testTag("home_lock_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Lock,
-                    contentDescription = stringResource(R.string.action_lock_now),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showJumpToDate) {
+                IconButton(
+                    onClick = onJumpToDate,
+                    modifier = Modifier.testTag("home_jump_to_date_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Event,
+                        contentDescription = stringResource(R.string.timeline_jump_to_date_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (showLockAction) {
+                IconButton(
+                    onClick = onLockNow,
+                    modifier = Modifier.testTag("home_lock_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = stringResource(R.string.action_lock_now),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineBody(
     state: HomeUiState,
+    listState: LazyListState,
     selectedEntryId: Long?,
     isTwoPane: Boolean,
     onEntryClick: (JournalEntry) -> Unit,
+    onTagClick: (String) -> Unit,
     onNewEntry: () -> Unit,
     onResumeDraft: (Draft) -> Unit,
     onDiscardDraft: (Draft) -> Unit,
@@ -279,13 +406,14 @@ private fun TimelineBody(
         is HomeUiState.Content -> {
             val bottomPadding = if (isTwoPane) 28.dp else 96.dp
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("home_timeline_list"),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 6.dp,
+                    top = 0.dp,
                     bottom = bottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -295,7 +423,7 @@ private fun TimelineBody(
                         BackupReminderCard(
                             onBackupNow = onBackupNow,
                             onDismiss = onDismissBackupReminder,
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
                         )
                     }
                 }
@@ -305,12 +433,12 @@ private fun TimelineBody(
                             draft = state.pendingDraft,
                             onResume = { onResumeDraft(state.pendingDraft) },
                             onDiscard = { onDiscardDraft(state.pendingDraft) },
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
                         )
                     }
                 }
                 for (group in state.dayGroups) {
-                    item(key = "header_${group.date.toIsoString()}") {
+                    stickyHeader(key = "header_${group.date.toIsoString()}") {
                         DayGroupHeader(group = group, today = today)
                     }
                     items(
@@ -319,8 +447,10 @@ private fun TimelineBody(
                     ) { entry ->
                         TimelineEntryCard(
                             entry = entry,
+                            attachmentCounts = state.attachmentCounts[entry.id],
                             isSelected = isTwoPane && entry.id == selectedEntryId,
                             onClick = { onEntryClick(entry) },
+                            onTagClick = onTagClick,
                         )
                     }
                 }
@@ -342,7 +472,8 @@ private fun DayGroupHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 2.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -363,8 +494,10 @@ private fun DayGroupHeader(
 @Composable
 private fun TimelineEntryCard(
     entry: JournalEntry,
+    attachmentCounts: EntryAttachmentCounts?,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onTagClick: (String) -> Unit,
 ) {
     val accents = LocalBrandAccents.current
     val displayTitle = entry.title.ifBlank { stringResource(R.string.entry_untitled) }
@@ -441,9 +574,18 @@ private fun TimelineEntryCard(
                     )
                 }
 
-                if (entry.tags.isNotEmpty()) {
+                if (entry.tags.isNotEmpty() || (attachmentCounts != null && attachmentCounts.total > 0)) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    TagPillRow(tags = entry.tags)
+                    if (entry.tags.isNotEmpty()) {
+                        TagPillRow(tags = entry.tags, onTagClick = onTagClick)
+                    }
+                    if (attachmentCounts != null && attachmentCounts.total > 0) {
+                        if (entry.tags.isNotEmpty()) Spacer(modifier = Modifier.height(8.dp))
+                        TimelineAttachmentIndicator(
+                            photoCount = attachmentCounts.photoCount,
+                            audioCount = attachmentCounts.audioCount,
+                        )
+                    }
                 }
             }
         }

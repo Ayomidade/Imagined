@@ -5,17 +5,18 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.room.withTransaction
 import com.ayomidade.journal.android.BuildConfig
-import com.ayomidade.journal.android.data.local.EntryEntity
-import com.ayomidade.journal.android.data.local.EntryFtsEntity
-import com.ayomidade.journal.android.data.local.EntryTagCrossRef
+import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalDatabase
-import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
-import com.ayomidade.journal.android.data.local.TagEntity
+import com.ayomidade.journal.android.media.MediaBitmapCache
+import com.ayomidade.journal.android.media.MediaLimits
+import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.ThemeMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -28,15 +29,19 @@ import java.io.OutputStream
 import java.util.Locale
 
 /**
- * Coordinates offline encrypted backup export (with read-back verification), inspection,
- * transactional Merge/Replace restore, FTS index rebuild and verification, and Replace undo.
+ * Coordinates offline encrypted backup export (format v2 with streaming media and read-back
+ * verification), inspection and media staging, atomic Merge/Replace restore, FTS index rebuild,
+ * and Replace undo (including restoring swapped encrypted media files).
  */
 class BackupManager(
-    private val context: Context,
+    context: Context,
     private val database: JournalDatabase,
     private val settingsRepository: SettingsRepository,
     private val crypto: BackupCrypto = BackupCrypto(),
     private val safetySnapshotStore: SafetySnapshotStore = SafetySnapshotStore(context),
+    private val mediaStore: MediaStore? = null,
+    private val attachmentRepository: AttachmentRepository? = null,
+    private val mediaBitmapCache: MediaBitmapCache? = null,
     private val appVersion: String = BuildConfig.VERSION_NAME,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMillis: () -> Long = System::currentTimeMillis,
@@ -45,10 +50,16 @@ class BackupManager(
     private val appContext = context.applicationContext
     private val entryDao = database.entryDao()
     private val draftDao = database.draftDao()
+    private val attachmentDao = database.attachmentDao()
+    private val applier = BackupDatabaseApplier(entryDao, draftDao, attachmentDao)
 
     fun suggestedFileName(): String = suggestedBackupFileName(todayProvider())
 
     fun hasSafetySnapshot(): Boolean = safetySnapshotStore.exists()
+
+    fun clearStagedRestore() {
+        mediaStore?.clearStaging()
+    }
 
     suspend fun cleanupShareCache() = withContext(ioDispatcher) {
         val dir = shareCacheDir()
@@ -57,142 +68,97 @@ class BackupManager(
         }
     }
 
+    suspend fun estimateExport(): BackupEstimate = withContext(ioDispatcher) {
+        val (entryCount, attCount, attBytes) = database.withTransaction {
+            Triple(
+                entryDao.countEntries(),
+                attachmentDao.countActiveForEntries(),
+                attachmentDao.totalActiveEntryAttachmentBytes(),
+            )
+        }
+        val estimatedOverhead = entryCount.toLong() * 2_048L + attCount.toLong() * 512L + 65_536L
+        val estimatedTotal = attBytes + estimatedOverhead
+        val freeSpace = mediaStore?.getCacheFreeSpaceBytes() ?: appContext.cacheDir.usableSpace
+        val hasEnough = freeSpace >= estimatedTotal + MediaLimits.BACKUP_SPACE_HEADROOM_BYTES
+        BackupEstimate(
+            entryCount = entryCount,
+            attachmentCount = attCount,
+            totalAttachmentBytes = attBytes,
+            estimatedTotalBytes = estimatedTotal,
+            freeSpaceBytes = freeSpace,
+            hasEnoughSpace = hasEnough,
+        )
+    }
+
+    fun hasEnoughSpaceForRestore(preview: BackupPreview): Boolean {
+        val freeSpace = mediaStore?.getFreeSpaceBytes() ?: appContext.noBackupFilesDir.usableSpace
+        return freeSpace >= preview.totalAttachmentBytes + MediaLimits.BACKUP_SPACE_HEADROOM_BYTES
+    }
+
     suspend fun exportToUri(
         uri: Uri,
         passphrase: CharArray,
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
     ): ExportResult = withContext(ioDispatcher) {
-        val writePass = passphrase.copyOf()
-        val verifyPass = passphrase.copyOf()
-        passphrase.fill('\u0000')
-        try {
-            val (manifest, data) = snapshotJournal()
-            onProgress(BackupStage.PREPARING_KEY)
-            val output = openTruncatedOutputStream(uri)
-            output.use { rawOut ->
-                BufferedOutputStream(rawOut, STREAM_BUFFER_SIZE).use { buffered ->
-                    val gcmOut = crypto.openEncryptingStream(buffered, writePass) {
-                        onProgress(BackupStage.WRITING_BACKUP)
-                    }
-                    BackupArchive.writeArchive(gcmOut, manifest, data)
-                }
-            }
-            writePass.fill('\u0000')
-
-            onProgress(BackupStage.VERIFYING_BACKUP)
-            val readBack = appContext.contentResolver.openInputStream(uri)
-                ?: throw BackupException.IoError()
-            verifyWrittenBackup(readBack, verifyPass, manifest)
-
-            settingsRepository.recordBackup(manifest.createdAt, manifest.entryCount)
-            ExportResult(
-                entryCount = manifest.entryCount,
-                tagCount = manifest.tagCount,
-                createdAt = manifest.createdAt,
-            )
-        } catch (e: BackupException) {
-            throw e
-        } catch (e: Exception) {
-            throw e.findBackupException() ?: BackupException.IoError(e)
-        } finally {
-            writePass.fill('\u0000')
-            verifyPass.fill('\u0000')
-        }
+        exportInternal(
+            passphrase = passphrase,
+            openOutput = { openTruncatedOutputStream(uri) },
+            openVerifyInput = {
+                appContext.contentResolver.openInputStream(uri) ?: throw BackupException.IoError()
+            },
+            onProgress = onProgress,
+            checkCacheSpace = false,
+        )
     }
 
     suspend fun exportForShare(
         passphrase: CharArray,
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
     ): Pair<Uri, ExportResult> = withContext(ioDispatcher) {
-        val writePass = passphrase.copyOf()
-        val verifyPass = passphrase.copyOf()
-        passphrase.fill('\u0000')
         val shareDir = shareCacheDir().apply { mkdirs() }
         shareDir.listFiles()?.forEach { it.delete() }
         val targetFile = File(shareDir, suggestedFileName())
         try {
-            val (manifest, data) = snapshotJournal()
-            onProgress(BackupStage.PREPARING_KEY)
-            FileOutputStream(targetFile).use { fos ->
-                BufferedOutputStream(fos, STREAM_BUFFER_SIZE).use { buffered ->
-                    val gcmOut = crypto.openEncryptingStream(buffered, writePass) {
-                        onProgress(BackupStage.WRITING_BACKUP)
-                    }
-                    BackupArchive.writeArchive(gcmOut, manifest, data)
-                }
-            }
-            writePass.fill('\u0000')
-
-            onProgress(BackupStage.VERIFYING_BACKUP)
-            verifyWrittenBackup(FileInputStream(targetFile), verifyPass, manifest)
-
-            settingsRepository.recordBackup(manifest.createdAt, manifest.entryCount)
+            val result = exportInternal(
+                passphrase = passphrase,
+                openOutput = { FileOutputStream(targetFile) },
+                openVerifyInput = { FileInputStream(targetFile) },
+                onProgress = onProgress,
+            )
             val uri = FileProvider.getUriForFile(
                 appContext,
                 "${appContext.packageName}.fileprovider",
                 targetFile,
             )
-            uri to ExportResult(
-                entryCount = manifest.entryCount,
-                tagCount = manifest.tagCount,
-                createdAt = manifest.createdAt,
-            )
-        } catch (e: BackupException) {
+            uri to result
+        } catch (e: Throwable) {
             targetFile.delete()
             throw e
-        } catch (e: Exception) {
-            targetFile.delete()
-            throw e.findBackupException() ?: BackupException.IoError(e)
-        } finally {
-            writePass.fill('\u0000')
-            verifyPass.fill('\u0000')
         }
     }
 
-    /** Stream-based export helper for direct tests and callers managing their own file streams. */
     suspend fun exportToFile(
         file: File,
         passphrase: CharArray,
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
     ): ExportResult = withContext(ioDispatcher) {
-        val writePass = passphrase.copyOf()
-        val verifyPass = passphrase.copyOf()
-        passphrase.fill('\u0000')
         try {
-            val (manifest, data) = snapshotJournal()
-            onProgress(BackupStage.PREPARING_KEY)
-            FileOutputStream(file).use { fos ->
-                BufferedOutputStream(fos, STREAM_BUFFER_SIZE).use { buffered ->
-                    val gcmOut = crypto.openEncryptingStream(buffered, writePass) {
-                        onProgress(BackupStage.WRITING_BACKUP)
-                    }
-                    BackupArchive.writeArchive(gcmOut, manifest, data)
-                }
-            }
-            writePass.fill('\u0000')
-
-            onProgress(BackupStage.VERIFYING_BACKUP)
-            verifyWrittenBackup(FileInputStream(file), verifyPass, manifest)
-            settingsRepository.recordBackup(manifest.createdAt, manifest.entryCount)
-            ExportResult(
-                entryCount = manifest.entryCount,
-                tagCount = manifest.tagCount,
-                createdAt = manifest.createdAt,
+            exportInternal(
+                passphrase = passphrase,
+                openOutput = { FileOutputStream(file) },
+                openVerifyInput = { FileInputStream(file) },
+                onProgress = onProgress,
             )
-        } catch (e: BackupException) {
+        } catch (e: CancellationException) {
+            file.delete()
             throw e
-        } catch (e: Exception) {
-            throw e.findBackupException() ?: BackupException.IoError(e)
-        } finally {
-            writePass.fill('\u0000')
-            verifyPass.fill('\u0000')
         }
     }
 
     suspend fun inspectBackup(
         uri: Uri,
         passphrase: CharArray,
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
     ): ParsedBackup = withContext(ioDispatcher) {
         val passCopy = passphrase.copyOf()
         passphrase.fill('\u0000')
@@ -200,9 +166,14 @@ class BackupManager(
             val stream = appContext.contentResolver.openInputStream(uri)
                 ?: throw BackupException.IoError()
             inspectStream(stream, passCopy, onProgress)
+        } catch (e: CancellationException) {
+            mediaStore?.clearStaging()
+            throw e
         } catch (e: BackupException) {
+            mediaStore?.clearStaging()
             throw e
         } catch (e: Exception) {
+            mediaStore?.clearStaging()
             throw e.findBackupException() ?: BackupException.IoError(e)
         } finally {
             passCopy.fill('\u0000')
@@ -212,15 +183,26 @@ class BackupManager(
     suspend fun inspectFile(
         file: File,
         passphrase: CharArray,
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
+        onBeforeStageAttachmentForTest: ((BackupAttachment) -> Unit)? = null,
     ): ParsedBackup = withContext(ioDispatcher) {
         val passCopy = passphrase.copyOf()
         passphrase.fill('\u0000')
         try {
-            inspectStream(FileInputStream(file), passCopy, onProgress)
+            inspectStream(
+                rawInput = FileInputStream(file),
+                passphrase = passCopy,
+                onProgress = onProgress,
+                onBeforeStageAttachmentForTest = onBeforeStageAttachmentForTest,
+            )
+        } catch (e: CancellationException) {
+            mediaStore?.clearStaging()
+            throw e
         } catch (e: BackupException) {
+            mediaStore?.clearStaging()
             throw e
         } catch (e: Exception) {
+            mediaStore?.clearStaging()
             throw e.findBackupException() ?: BackupException.IoError(e)
         } finally {
             passCopy.fill('\u0000')
@@ -232,15 +214,24 @@ class BackupManager(
         mode: RestoreMode,
         applyTheme: Boolean = (mode == RestoreMode.REPLACE),
         recordAsLastBackup: Boolean = (mode == RestoreMode.REPLACE),
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
         onBeforeCommitForTest: (suspend () -> Unit)? = null,
+        onBeforeMoveMediaForTest: (suspend () -> Unit)? = null,
     ): RestoreResult = withContext(ioDispatcher) {
+        val restoredAttachments = parsed.manifest.attachments
+        val store = mediaStore
+        if (restoredAttachments.isNotEmpty() && store == null) {
+            throw BackupException.MissingMedia()
+        }
+
         var stagedSnapshot = false
+        var swappedReplaceMedia = false
+        var movedMergeUuids: List<String> = emptyList()
         var snapshotAt = 0L
         var snapshotEntryCount = 0
 
         if (mode == RestoreMode.REPLACE) {
-            onProgress(BackupStage.SAVING_SNAPSHOT)
+            onProgress(BackupProgress(BackupStage.SAVING_SNAPSHOT, isCancellable = false))
             val (currentManifest, currentData) = snapshotJournal()
             snapshotAt = clockMillis()
             snapshotEntryCount = currentManifest.entryCount
@@ -248,28 +239,62 @@ class BackupManager(
             stagedSnapshot = true
         }
 
-        onProgress(BackupStage.RESTORING)
+        onProgress(BackupProgress(BackupStage.RESTORING, isCancellable = false))
         val result = try {
+            onBeforeMoveMediaForTest?.invoke()
+
+            if (store != null) {
+                when (mode) {
+                    RestoreMode.REPLACE -> {
+                        val expectedUuids = restoredAttachments.mapTo(HashSet()) { it.uuid }
+                        store.beginReplaceMediaSwap(expectedUuids)
+                        swappedReplaceMedia = true
+                    }
+                    RestoreMode.MERGE -> {
+                        if (restoredAttachments.isNotEmpty()) {
+                            val existingUuids = attachmentDao.getAllOnce().mapTo(HashSet()) { it.uuid }
+                            val newUuids = restoredAttachments
+                                .map { it.uuid }
+                                .filter { it !in existingUuids }
+                            movedMergeUuids = store.moveStagedMediaForMerge(newUuids)
+                        }
+                    }
+                }
+            }
+
             database.withTransaction {
                 val counts = when (mode) {
-                    RestoreMode.REPLACE -> replaceAllInternal(parsed.data)
-                    RestoreMode.MERGE -> mergeInternal(parsed.data)
+                    RestoreMode.REPLACE -> applier.replaceAll(parsed.data, restoredAttachments)
+                    RestoreMode.MERGE -> applier.merge(parsed.data, restoredAttachments)
                 }
-                rebuildAndVerifyFtsInternal()
+                applier.rebuildAndVerifyFts()
                 onBeforeCommitForTest?.invoke()
                 counts
             }
         } catch (e: Throwable) {
+            if (swappedReplaceMedia) {
+                runCatching { store?.rollbackReplaceMediaSwap() }
+            }
+            if (movedMergeUuids.isNotEmpty()) {
+                runCatching { store?.rollbackMergedMedia(movedMergeUuids) }
+            }
             if (stagedSnapshot) {
-                safetySnapshotStore.rollbackStaged()
+                runCatching { safetySnapshotStore.rollbackStaged() }
             }
             throw e
         }
 
         if (stagedSnapshot) {
             safetySnapshotStore.commitStaged()
+            store?.commitReplaceMediaSwap()
             settingsRepository.recordSafetySnapshot(snapshotAt, snapshotEntryCount)
+        } else {
+            store?.clearStaging()
         }
+
+        mediaBitmapCache?.clear()
+        attachmentRepository?.runOrphanCleanup()
+
         if (applyTheme && parsed.data.theme != null) {
             settingsRepository.setThemeMode(ThemeMode.fromStorage(parsed.data.theme.themeMode))
             settingsRepository.setDynamicColor(parsed.data.theme.dynamicColor)
@@ -281,22 +306,40 @@ class BackupManager(
     }
 
     suspend fun undoLastRestore(
-        onProgress: (BackupStage) -> Unit = {},
+        onProgress: (BackupProgress) -> Unit = {},
     ): RestoreResult? = withContext(ioDispatcher) {
         if (!safetySnapshotStore.exists()) {
             settingsRepository.clearSafetySnapshot()
             return@withContext null
         }
-        onProgress(BackupStage.UNDOING_RESTORE)
+        onProgress(BackupProgress(BackupStage.UNDOING_RESTORE, isCancellable = false))
         val snapshot = safetySnapshotStore.load() ?: run {
             settingsRepository.clearSafetySnapshot()
             return@withContext null
         }
-        val result = database.withTransaction {
-            val counts = replaceAllInternal(snapshot.data)
-            rebuildAndVerifyFtsInternal()
-            counts
+        val store = mediaStore
+        var swapped = false
+        val result = try {
+            if (store != null) {
+                store.beginUndoMediaSwap()
+                swapped = true
+            }
+            database.withTransaction {
+                val counts = applier.replaceAll(snapshot.data, snapshot.manifest.attachments)
+                applier.rebuildAndVerifyFts()
+                counts
+            }
+        } catch (e: Throwable) {
+            if (swapped) {
+                runCatching { store?.rollbackUndoMediaSwap() }
+            }
+            throw e
         }
+
+        store?.commitUndoMediaSwap()
+        mediaBitmapCache?.clear()
+        attachmentRepository?.runOrphanCleanup()
+
         snapshot.data.theme?.let { theme ->
             settingsRepository.setThemeMode(ThemeMode.fromStorage(theme.themeMode))
             settingsRepository.setDynamicColor(theme.dynamicColor)
@@ -306,18 +349,177 @@ class BackupManager(
         result
     }
 
+    suspend fun deleteSafetySnapshot() = withContext(ioDispatcher) {
+        safetySnapshotStore.delete()
+        mediaStore?.deleteSafetySnapshotMedia()
+        settingsRepository.clearSafetySnapshot()
+    }
+
+    private suspend fun exportInternal(
+        passphrase: CharArray,
+        openOutput: () -> OutputStream,
+        openVerifyInput: () -> InputStream,
+        onProgress: (BackupProgress) -> Unit,
+        checkCacheSpace: Boolean = true,
+    ): ExportResult {
+        val writePass = passphrase.copyOf()
+        val verifyPass = passphrase.copyOf()
+        passphrase.fill('\u0000')
+        try {
+            val (manifest, data) = snapshotJournal()
+            val store = mediaStore
+            if (manifest.attachments.isNotEmpty()) {
+                if (store == null) throw BackupException.MissingMedia()
+                for (att in manifest.attachments) {
+                    if (!store.mediaFileExists(att.uuid)) {
+                        throw BackupException.MissingMedia()
+                    }
+                }
+            }
+            if (checkCacheSpace && store != null) {
+                val free = store.getCacheFreeSpaceBytes()
+                if (free < manifest.totalAttachmentBytes + MediaLimits.BACKUP_SPACE_HEADROOM_BYTES) {
+                    throw BackupException.InsufficientSpace()
+                }
+            }
+
+            val totalBytes = manifest.totalAttachmentBytes
+            onProgress(BackupProgress(BackupStage.PREPARING_KEY, 0L, totalBytes, isCancellable = true))
+            val ctx = kotlin.coroutines.coroutineContext
+            var writtenBytes = 0L
+            openOutput().use { rawOut ->
+                BufferedOutputStream(rawOut, STREAM_BUFFER_SIZE).use { buffered ->
+                    val gcmOut = crypto.openEncryptingStream(buffered, writePass) {
+                        ctx.ensureActive()
+                        onProgress(BackupProgress(BackupStage.WRITING_BACKUP, 0L, totalBytes, isCancellable = true))
+                    }
+                    BackupArchive.writeArchive(
+                        output = gcmOut,
+                        manifest = manifest,
+                        data = data,
+                        includeAttachmentFiles = true,
+                        openAttachmentStream = { uuid ->
+                            store?.openMediaInputStream(uuid) ?: throw BackupException.MissingMedia()
+                        },
+                        onBytesWritten = { delta ->
+                            writtenBytes += delta.toLong()
+                            onProgress(
+                                BackupProgress(
+                                    stage = BackupStage.WRITING_BACKUP,
+                                    bytesProcessed = writtenBytes.coerceAtMost(totalBytes),
+                                    totalBytes = totalBytes,
+                                    isCancellable = true,
+                                ),
+                            )
+                        },
+                        checkCancelled = { ctx.ensureActive() },
+                    )
+                }
+            }
+            writePass.fill('\u0000')
+
+            onProgress(BackupProgress(BackupStage.VERIFYING_BACKUP, 0L, totalBytes, isCancellable = true))
+            verifyWrittenBackup(
+                rawInput = openVerifyInput(),
+                passphrase = verifyPass,
+                expected = manifest,
+                onBytesRead = { processed ->
+                    onProgress(
+                        BackupProgress(
+                            stage = BackupStage.VERIFYING_BACKUP,
+                            bytesProcessed = processed.coerceAtMost(totalBytes),
+                            totalBytes = totalBytes,
+                            isCancellable = true,
+                        ),
+                    )
+                },
+                checkCancelled = { ctx.ensureActive() },
+            )
+
+            settingsRepository.recordBackup(manifest.createdAt, manifest.entryCount)
+            return ExportResult(
+                entryCount = manifest.entryCount,
+                tagCount = manifest.tagCount,
+                attachmentCount = manifest.attachmentCount,
+                createdAt = manifest.createdAt,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            throw e.findBackupException() ?: BackupException.IoError(e)
+        } finally {
+            writePass.fill('\u0000')
+            verifyPass.fill('\u0000')
+        }
+    }
+
     private suspend fun inspectStream(
         rawInput: InputStream,
         passphrase: CharArray,
-        onProgress: (BackupStage) -> Unit,
+        onProgress: (BackupProgress) -> Unit,
+        onBeforeStageAttachmentForTest: ((BackupAttachment) -> Unit)? = null,
     ): ParsedBackup {
-        onProgress(BackupStage.PREPARING_KEY)
+        val ctx = kotlin.coroutines.coroutineContext
+        mediaStore?.clearStaging()
+        onProgress(BackupProgress(BackupStage.PREPARING_KEY, isCancellable = true))
+        var totalMediaBytes = 0L
+        var stagedBytes = 0L
         return rawInput.use { stream ->
             val buffered = BufferedInputStream(stream, STREAM_BUFFER_SIZE)
             val gcmIn = crypto.openDecryptingStream(buffered, passphrase) {
-                onProgress(BackupStage.READING_BACKUP)
+                ctx.ensureActive()
+                onProgress(BackupProgress(BackupStage.READING_BACKUP, isCancellable = true))
             }
-            BackupArchive.readAndValidate(gcmIn, JournalDatabase.VERSION)
+            BackupArchive.readAndValidate(
+                input = gcmIn,
+                maxSchemaVersion = JournalDatabase.VERSION,
+                expectAttachmentFiles = true,
+                onManifestParsed = { manifest ->
+                    totalMediaBytes = manifest.totalAttachmentBytes
+                    if (manifest.attachments.isNotEmpty()) {
+                        val store = mediaStore ?: throw BackupException.MissingMedia()
+                        val free = store.getFreeSpaceBytes()
+                        if (free < manifest.totalAttachmentBytes + MediaLimits.BACKUP_SPACE_HEADROOM_BYTES) {
+                            throw BackupException.InsufficientSpace()
+                        }
+                        onProgress(
+                            BackupProgress(
+                                stage = BackupStage.STAGING_MEDIA,
+                                bytesProcessed = 0L,
+                                totalBytes = totalMediaBytes,
+                                isCancellable = true,
+                            ),
+                        )
+                    }
+                },
+                onAttachmentStream = { meta, attStream ->
+                    onBeforeStageAttachmentForTest?.invoke(meta)
+                    val store = mediaStore ?: throw BackupException.MissingMedia()
+                    val writtenSha = store.writeStagedMediaFromStream(
+                        uuid = meta.uuid,
+                        input = attStream,
+                        plaintextLength = meta.byteSize,
+                        onBytesWritten = { delta ->
+                            ctx.ensureActive()
+                            stagedBytes += delta.toLong()
+                            onProgress(
+                                BackupProgress(
+                                    stage = BackupStage.STAGING_MEDIA,
+                                    bytesProcessed = stagedBytes.coerceAtMost(totalMediaBytes),
+                                    totalBytes = totalMediaBytes,
+                                    isCancellable = true,
+                                ),
+                            )
+                        },
+                    )
+                    if (!writtenSha.equals(meta.sha256, ignoreCase = true)) {
+                        throw BackupException.CorruptFile()
+                    }
+                },
+                checkCancelled = { ctx.ensureActive() },
+            )
         }
     }
 
@@ -325,18 +527,32 @@ class BackupManager(
         rawInput: InputStream,
         passphrase: CharArray,
         expected: BackupManifest,
+        onBytesRead: (Long) -> Unit,
+        checkCancelled: () -> Unit,
     ) {
+        var readBytes = 0L
         val verified = rawInput.use { stream ->
             val buffered = BufferedInputStream(stream, STREAM_BUFFER_SIZE)
             val gcmIn = crypto.openDecryptingStream(buffered, passphrase)
-            BackupArchive.readAndValidate(gcmIn, JournalDatabase.VERSION)
+            BackupArchive.readAndValidate(
+                input = gcmIn,
+                maxSchemaVersion = JournalDatabase.VERSION,
+                expectAttachmentFiles = true,
+                onBytesRead = { delta ->
+                    readBytes += delta.toLong()
+                    onBytesRead(readBytes)
+                },
+                checkCancelled = checkCancelled,
+            )
         }
-        if (verified.manifest.formatVersion != expected.formatVersion ||
-            verified.manifest.schemaVersion != expected.schemaVersion ||
-            verified.manifest.entryCount != expected.entryCount ||
-            verified.manifest.tagCount != expected.tagCount ||
-            verified.manifest.attachmentCount != expected.attachmentCount ||
-            verified.manifest.createdAt != expected.createdAt
+        val actual = verified.manifest
+        if (actual.formatVersion != expected.formatVersion ||
+            actual.schemaVersion != expected.schemaVersion ||
+            actual.entryCount != expected.entryCount ||
+            actual.tagCount != expected.tagCount ||
+            actual.attachmentCount != expected.attachmentCount ||
+            actual.totalAttachmentBytes != expected.totalAttachmentBytes ||
+            actual.createdAt != expected.createdAt
         ) {
             throw BackupException.CorruptFile()
         }
@@ -344,15 +560,16 @@ class BackupManager(
 
     private suspend fun snapshotJournal(): Pair<BackupManifest, BackupData> {
         val settings = settingsRepository.settings.first()
-        val (entries, tags, crossRefs) = database.withTransaction {
-            Triple(
-                entryDao.getAllEntriesOnce(),
-                entryDao.getAllTagsOnce(),
-                entryDao.getAllCrossRefsOnce(),
+        val snapshot = database.withTransaction {
+            JournalSnapshot(
+                entries = entryDao.getAllEntriesOnce(),
+                tags = entryDao.getAllTagsOnce(),
+                crossRefs = entryDao.getAllCrossRefsOnce(),
+                attachments = attachmentDao.getAllActiveForEntriesOnce(),
             )
         }
-        val entryUuidById = HashMap<Long, String>(entries.size * 2)
-        val backupEntries = entries.map { e ->
+        val entryUuidById = HashMap<Long, String>(snapshot.entries.size * 2)
+        val backupEntries = snapshot.entries.map { e ->
             entryUuidById[e.id] = e.uuid
             BackupEntry(
                 uuid = e.uuid,
@@ -364,16 +581,33 @@ class BackupManager(
                 updatedAt = e.updatedAt,
             )
         }
-        val tagUuidById = HashMap<Long, String>(tags.size * 2)
-        val backupTags = tags.map { t ->
+        val tagUuidById = HashMap<Long, String>(snapshot.tags.size * 2)
+        val backupTags = snapshot.tags.map { t ->
             tagUuidById[t.id] = t.uuid
             BackupTag(uuid = t.uuid, name = t.name)
         }
-        val backupLinks = crossRefs.mapNotNull { ref ->
+        val backupLinks = snapshot.crossRefs.mapNotNull { ref ->
             val entryUuid = entryUuidById[ref.entryId] ?: return@mapNotNull null
             val tagUuid = tagUuidById[ref.tagId] ?: return@mapNotNull null
             BackupEntryTag(entryUuid = entryUuid, tagUuid = tagUuid)
         }
+        val backupAttachments = snapshot.attachments.mapNotNull { att ->
+            val entryId = att.entryId ?: return@mapNotNull null
+            val entryUuid = entryUuidById[entryId] ?: return@mapNotNull null
+            BackupAttachment(
+                uuid = att.uuid,
+                entryUuid = entryUuid,
+                type = att.type,
+                mimeType = att.mimeType,
+                byteSize = att.byteSize,
+                durationMs = att.durationMs,
+                width = att.width,
+                height = att.height,
+                sha256 = att.sha256.lowercase(Locale.ROOT),
+                createdAt = att.createdAt,
+            )
+        }
+        val totalAttBytes = backupAttachments.sumOf { it.byteSize }
         val now = clockMillis()
         val manifest = BackupManifest(
             formatVersion = BackupCrypto.CURRENT_FORMAT_VERSION,
@@ -382,9 +616,11 @@ class BackupManager(
             createdAt = now,
             entryCount = backupEntries.size,
             tagCount = backupTags.size,
-            attachmentCount = 0,
+            attachmentCount = backupAttachments.size,
+            totalAttachmentBytes = totalAttBytes,
+            attachments = backupAttachments,
         )
-        // Intentionally excludes PIN hash, salt, lockout, Keystore keys, DB key, and security settings.
+        // Intentionally excludes PIN hash, salt, lockout, Keystore keys, DB key, media key, and security settings.
         val data = BackupData(
             entries = backupEntries,
             tags = backupTags,
@@ -397,201 +633,12 @@ class BackupManager(
         return manifest to data
     }
 
-    private suspend fun replaceAllInternal(data: BackupData): RestoreResult {
-        draftDao.deleteAll()
-        entryDao.clearAllFts()
-        entryDao.deleteAllCrossRefs()
-        entryDao.deleteAllEntries()
-        entryDao.deleteAllTags()
-
-        val tagIdByUuid = HashMap<String, Long>(data.tags.size * 2)
-        if (data.tags.isNotEmpty()) {
-            val tagEntities = data.tags.map { tag ->
-                val cleanName = JournalRepository.normalizeSingleTag(tag.name)!!
-                TagEntity(
-                    uuid = tag.uuid,
-                    name = cleanName,
-                    normalizedName = cleanName.lowercase(Locale.ROOT),
-                )
-            }
-            tagEntities.chunked(BATCH_SIZE).forEachIndexed { batchIndex, batch ->
-                val ids = entryDao.insertTags(batch)
-                val base = batchIndex * BATCH_SIZE
-                ids.forEachIndexed { i, id ->
-                    tagIdByUuid[data.tags[base + i].uuid] = id
-                }
-            }
-        }
-
-        val entryIdByUuid = HashMap<String, Long>(data.entries.size * 2)
-        if (data.entries.isNotEmpty()) {
-            val entryEntities = data.entries.map { entry ->
-                EntryEntity(
-                    uuid = entry.uuid,
-                    title = entry.title,
-                    body = entry.body,
-                    mood = entry.mood,
-                    entryDate = entry.entryDate,
-                    createdAt = entry.createdAt,
-                    updatedAt = entry.updatedAt,
-                )
-            }
-            entryEntities.chunked(BATCH_SIZE).forEachIndexed { batchIndex, batch ->
-                val ids = entryDao.insertEntries(batch)
-                val base = batchIndex * BATCH_SIZE
-                ids.forEachIndexed { i, id ->
-                    entryIdByUuid[data.entries[base + i].uuid] = id
-                }
-            }
-        }
-
-        if (data.entryTags.isNotEmpty()) {
-            val refs = data.entryTags.map { link ->
-                EntryTagCrossRef(
-                    entryId = entryIdByUuid.getValue(link.entryUuid),
-                    tagId = tagIdByUuid.getValue(link.tagUuid),
-                )
-            }
-            refs.chunked(BATCH_SIZE).forEach { batch ->
-                entryDao.insertCrossRefs(batch)
-            }
-        }
-
-        return RestoreResult(
-            mode = RestoreMode.REPLACE,
-            addedCount = data.entries.size,
-            updatedCount = 0,
-            unchangedCount = 0,
-            totalEntries = data.entries.size,
-            totalTags = data.tags.size,
-        )
-    }
-
-    private suspend fun mergeInternal(data: BackupData): RestoreResult {
-        val existingTags = entryDao.getAllTagsOnce()
-        val tagIdByUuid = HashMap<String, Long>((existingTags.size + data.tags.size) * 2)
-        val tagIdByNormalized = HashMap<String, Long>((existingTags.size + data.tags.size) * 2)
-        for (tag in existingTags) {
-            tagIdByUuid[tag.uuid] = tag.id
-            tagIdByNormalized[tag.normalizedName] = tag.id
-        }
-
-        for (backupTag in data.tags) {
-            val cleanName = JournalRepository.normalizeSingleTag(backupTag.name)!!
-            val normalized = cleanName.lowercase(Locale.ROOT)
-            val resolvedId = tagIdByUuid[backupTag.uuid] ?: tagIdByNormalized[normalized] ?: run {
-                val insertedId = entryDao.insertTag(
-                    TagEntity(
-                        uuid = backupTag.uuid,
-                        name = cleanName,
-                        normalizedName = normalized,
-                    ),
-                )
-                if (insertedId != -1L) {
-                    insertedId
-                } else {
-                    (entryDao.findTagByUuid(backupTag.uuid)
-                        ?: entryDao.findTagByNormalizedName(normalized))!!.id
-                }
-            }
-            tagIdByUuid[backupTag.uuid] = resolvedId
-            tagIdByNormalized[normalized] = resolvedId
-        }
-
-        val tagUuidsByEntryUuid = HashMap<String, MutableList<String>>(data.entryTags.size)
-        for (link in data.entryTags) {
-            tagUuidsByEntryUuid.getOrPut(link.entryUuid) { mutableListOf() }.add(link.tagUuid)
-        }
-
-        val existingEntries = entryDao.getAllEntriesOnce().associateBy { it.uuid }
-        var added = 0
-        var updated = 0
-        var unchanged = 0
-        val newCrossRefs = mutableListOf<EntryTagCrossRef>()
-
-        for (backupEntry in data.entries) {
-            val existing = existingEntries[backupEntry.uuid]
-            val linkedTagUuids = tagUuidsByEntryUuid[backupEntry.uuid].orEmpty()
-            if (existing == null) {
-                val newId = entryDao.insertEntry(
-                    EntryEntity(
-                        uuid = backupEntry.uuid,
-                        title = backupEntry.title,
-                        body = backupEntry.body,
-                        mood = backupEntry.mood,
-                        entryDate = backupEntry.entryDate,
-                        createdAt = backupEntry.createdAt,
-                        updatedAt = backupEntry.updatedAt,
-                    ),
-                )
-                for (tagUuid in linkedTagUuids) {
-                    newCrossRefs.add(EntryTagCrossRef(newId, tagIdByUuid.getValue(tagUuid)))
-                }
-                added++
-            } else if (backupEntry.updatedAt > existing.updatedAt) {
-                // Uses @Update so any child rows (such as future attachments) are never cascaded.
-                entryDao.updateEntry(
-                    existing.copy(
-                        title = backupEntry.title,
-                        body = backupEntry.body,
-                        mood = backupEntry.mood,
-                        entryDate = backupEntry.entryDate,
-                        createdAt = backupEntry.createdAt,
-                        updatedAt = backupEntry.updatedAt,
-                    ),
-                )
-                entryDao.clearTagsForEntry(existing.id)
-                for (tagUuid in linkedTagUuids) {
-                    newCrossRefs.add(EntryTagCrossRef(existing.id, tagIdByUuid.getValue(tagUuid)))
-                }
-                updated++
-            } else {
-                unchanged++
-            }
-            if (newCrossRefs.size >= BATCH_SIZE) {
-                entryDao.insertCrossRefs(newCrossRefs)
-                newCrossRefs.clear()
-            }
-        }
-        if (newCrossRefs.isNotEmpty()) {
-            entryDao.insertCrossRefs(newCrossRefs)
-        }
-
-        return RestoreResult(
-            mode = RestoreMode.MERGE,
-            addedCount = added,
-            updatedCount = updated,
-            unchangedCount = unchanged,
-            totalEntries = entryDao.countEntries(),
-            totalTags = entryDao.getAllTagsOnce().size,
-        )
-    }
-
-    private suspend fun rebuildAndVerifyFtsInternal() {
-        entryDao.clearAllFts()
-        val entries = entryDao.getAllEntriesOnce()
-        val tagNameById = entryDao.getAllTagsOnce().associate { it.id to it.name }
-        val tagNamesByEntryId = HashMap<Long, MutableList<String>>(entries.size)
-        for (ref in entryDao.getAllCrossRefsOnce()) {
-            val name = tagNameById[ref.tagId] ?: continue
-            tagNamesByEntryId.getOrPut(ref.entryId) { mutableListOf() }.add(name)
-        }
-        val ftsRows = entries.map { entry ->
-            EntryFtsEntity(
-                rowId = entry.id,
-                title = entry.title,
-                body = entry.body,
-                tags = tagNamesByEntryId[entry.id].orEmpty().joinToString(separator = " "),
-            )
-        }
-        ftsRows.chunked(BATCH_SIZE).forEach { batch ->
-            entryDao.upsertFtsAll(batch)
-        }
-        val ftsCount = entryDao.countFtsRows()
-        if (ftsCount != entries.size) {
-            throw IllegalStateException("FTS verification failed: expected ${entries.size}, found $ftsCount")
-        }
-    }
+    private data class JournalSnapshot(
+        val entries: List<com.ayomidade.journal.android.data.local.EntryEntity>,
+        val tags: List<com.ayomidade.journal.android.data.local.TagEntity>,
+        val crossRefs: List<com.ayomidade.journal.android.data.local.EntryTagCrossRef>,
+        val attachments: List<com.ayomidade.journal.android.data.local.AttachmentEntity>,
+    )
 
     private fun openTruncatedOutputStream(uri: Uri): OutputStream {
         return try {
@@ -607,7 +654,6 @@ class BackupManager(
         const val FILE_EXTENSION = "journalbackup"
         private const val SHARE_CACHE_DIR = "backup_share"
         private const val STREAM_BUFFER_SIZE = 65_536
-        private const val BATCH_SIZE = 500
 
         fun suggestedBackupFileName(date: CalendarDate): String =
             "journal-backup-${date.toIsoString()}.$FILE_EXTENSION"

@@ -46,6 +46,7 @@ fragmentKtx = "1.8.6"
 sqlcipherAndroid = "4.6.1"
 sqliteKtx = "2.5.0"
 kotlinxSerializationJson = "1.8.0"
+exifinterface = "1.4.0"
 
 
 [libraries]
@@ -108,6 +109,7 @@ androidx-fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", ve
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipherAndroid" }
 androidx-sqlite-ktx = { group = "androidx.sqlite", name = "sqlite-ktx", version.ref = "sqliteKtx" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 
 
 [plugins]

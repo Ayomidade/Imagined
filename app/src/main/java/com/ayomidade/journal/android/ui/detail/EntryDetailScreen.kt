@@ -51,42 +51,60 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalRepository
+import com.ayomidade.journal.android.media.MediaBitmapCache
+import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.model.formatRelativeDateTime
 import com.ayomidade.journal.android.ui.components.MoodBadge
 import com.ayomidade.journal.android.ui.components.TagPillRow
+import com.ayomidade.journal.android.ui.media.PhotoAttachmentGrid
+import com.ayomidade.journal.android.ui.media.VoiceNotePlayerRow
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 sealed interface EntryDetailUiState {
     data object Loading : EntryDetailUiState
     data object NotFound : EntryDetailUiState
-    data class Loaded(val entry: JournalEntry) : EntryDetailUiState
+    data class Loaded(
+        val entry: JournalEntry,
+        val attachments: List<Attachment> = emptyList(),
+    ) : EntryDetailUiState
 }
 
 class EntryDetailViewModel(
     entryId: Long,
     repository: JournalRepository,
+    attachmentRepository: AttachmentRepository,
 ) : ViewModel() {
-    val uiState: StateFlow<EntryDetailUiState> = repository.observeEntry(entryId)
-        .map { entry ->
-            if (entry == null) EntryDetailUiState.NotFound else EntryDetailUiState.Loaded(entry)
+    val uiState: StateFlow<EntryDetailUiState> = combine(
+        repository.observeEntry(entryId),
+        attachmentRepository.observeActiveForEntry(entryId),
+    ) { entry, attachments ->
+        if (entry == null) {
+            EntryDetailUiState.NotFound
+        } else {
+            EntryDetailUiState.Loaded(entry = entry, attachments = attachments)
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = EntryDetailUiState.Loading,
-        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = EntryDetailUiState.Loading,
+    )
 
     companion object {
-        fun factory(entryId: Long, repository: JournalRepository): ViewModelProvider.Factory =
-            viewModelFactory {
-                initializer { EntryDetailViewModel(entryId, repository) }
-            }
+        fun factory(
+            entryId: Long,
+            repository: JournalRepository,
+            attachmentRepository: AttachmentRepository,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { EntryDetailViewModel(entryId, repository, attachmentRepository) }
+        }
     }
 }
 
@@ -94,10 +112,15 @@ class EntryDetailViewModel(
 @Composable
 fun EntryDetailScreen(
     viewModel: EntryDetailViewModel,
+    bitmapCache: MediaBitmapCache,
+    voiceNotePlayer: VoiceNotePlayer,
+    photoColumns: Int,
+    onOpenPhotoViewer: (photos: List<Attachment>, index: Int) -> Unit,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onTagClick: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -178,9 +201,15 @@ fun EntryDetailScreen(
                 is EntryDetailUiState.Loaded -> {
                     EntryDetailPane(
                         entry = current.entry,
+                        attachments = current.attachments,
+                        bitmapCache = bitmapCache,
+                        voiceNotePlayer = voiceNotePlayer,
+                        photoColumns = photoColumns,
+                        onOpenPhotoViewer = onOpenPhotoViewer,
                         showInlineActions = false,
                         onEdit = { onEdit(current.entry.id) },
                         onDelete = { onDelete(current.entry.id) },
+                        onTagClick = onTagClick,
                     )
                 }
             }
@@ -194,12 +223,21 @@ fun EntryDetailScreen(
 @Composable
 fun EntryDetailPane(
     entry: JournalEntry,
+    attachments: List<Attachment>,
+    bitmapCache: MediaBitmapCache,
+    voiceNotePlayer: VoiceNotePlayer,
+    photoColumns: Int,
+    onOpenPhotoViewer: (photos: List<Attachment>, index: Int) -> Unit,
     showInlineActions: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onTagClick: (String) -> Unit = {},
 ) {
     val accents = LocalBrandAccents.current
+    val playbackState by voiceNotePlayer.state.collectAsStateWithLifecycle()
+    val photos = remember(attachments) { attachments.filter { it.isPhoto } }
+    val voiceNotes = remember(attachments) { attachments.filter { it.isAudio } }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     if (showDeleteDialog) {
@@ -297,9 +335,34 @@ fun EntryDetailPane(
                 )
             }
 
+            if (photos.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(22.dp))
+                PhotoAttachmentGrid(
+                    photos = photos,
+                    columns = photoColumns,
+                    bitmapCache = bitmapCache,
+                    onPhotoClick = { index -> onOpenPhotoViewer(photos, index) },
+                )
+            }
+
+            if (voiceNotes.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    voiceNotes.forEachIndexed { index, note ->
+                        VoiceNotePlayerRow(
+                            attachment = note,
+                            playbackState = playbackState,
+                            onTogglePlay = { voiceNotePlayer.togglePlay(note) },
+                            onSeek = { pos -> voiceNotePlayer.seekTo(note.uuid, pos) },
+                            index = index,
+                        )
+                    }
+                }
+            }
+
             if (entry.tags.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(28.dp))
-                TagPillRow(tags = entry.tags)
+                TagPillRow(tags = entry.tags, onTagClick = onTagClick)
             }
 
             Spacer(modifier = Modifier.height(32.dp))

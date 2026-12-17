@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
+import com.ayomidade.journal.android.model.WeekStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -35,6 +36,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 allowScreenshots = prefs[KEY_ALLOW_SCREENSHOTS] ?: false,
                 themeMode = ThemeMode.fromStorage(prefs[KEY_THEME_MODE]),
                 dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: false,
+                weekStart = WeekStart.fromStorage(prefs[KEY_WEEK_START]),
                 onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
                 lastBackupAt = prefs[KEY_LAST_BACKUP_AT],
                 lastBackupEntryCount = prefs[KEY_LAST_BACKUP_ENTRY_COUNT] ?: 0,
@@ -58,6 +60,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setWeekStart(weekStart: WeekStart) {
+        dataStore.edit { it[KEY_WEEK_START] = weekStart.storageValue }
     }
 
     suspend fun setOnboardingComplete(complete: Boolean) {
@@ -95,6 +101,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        private val KEY_WEEK_START = stringPreferencesKey("week_start")
         private val KEY_ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         private val KEY_LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         private val KEY_LAST_BACKUP_ENTRY_COUNT = intPreferencesKey("last_backup_entry_count")

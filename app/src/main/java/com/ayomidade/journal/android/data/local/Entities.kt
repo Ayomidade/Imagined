@@ -18,6 +18,8 @@ import java.util.UUID
         Index(value = ["uuid"], unique = true),
         Index(value = ["entryDate"]),
         Index(value = ["mood"]),
+        Index(value = ["entryDate", "mood"]),
+        Index(value = ["entryDate", "createdAt", "id"]),
     ],
 )
 data class EntryEntity(
@@ -76,7 +78,8 @@ data class EntryTagCrossRef(
 )
 
 /**
- * Created in Phase 1 and populated in Phase 2 (photo and audio attachments).
+ * Encrypted photo or voice-note attachment owned by either a saved entry (entryId) or a draft (draftKey).
+ * Uses ON DELETE SET NULL on entryId so attachments marked PENDING_DELETE survive the undo window.
  */
 @Entity(
     tableName = "attachments",
@@ -85,22 +88,43 @@ data class EntryTagCrossRef(
             entity = EntryEntity::class,
             parentColumns = ["id"],
             childColumns = ["entryId"],
-            onDelete = ForeignKey.CASCADE,
+            onDelete = ForeignKey.SET_NULL,
         ),
     ],
     indices = [
+        Index(value = ["uuid"], unique = true),
         Index(value = ["entryId"]),
+        Index(value = ["draftKey"]),
+        Index(value = ["state"]),
+        Index(value = ["entryId", "state", "type"]),
     ],
 )
 data class AttachmentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val entryId: Long,
+    val uuid: String = UUID.randomUUID().toString(),
+    val entryId: Long? = null,
+    val draftKey: Long? = null,
     /** Stored as "photo" or "audio". */
     val type: String,
-    val filePath: String,
-    val sizeBytes: Long,
-    val durationMs: Long?,
+    val mimeType: String,
+    /** Plaintext byte size. */
+    val byteSize: Long,
+    /** Audio duration in milliseconds; null for photos. */
+    val durationMs: Long? = null,
+    /** Photo width in pixels; null for audio. */
+    val width: Int? = null,
+    /** Photo height in pixels; null for audio. */
+    val height: Int? = null,
+    /** Lowercase hex SHA-256 digest of the plaintext bytes. */
+    val sha256: String,
+    /** UTC epoch milliseconds. */
     val createdAt: Long,
+    /** "ACTIVE" or "PENDING_DELETE". */
+    val state: String = "ACTIVE",
+    /** UTC epoch milliseconds when marked PENDING_DELETE; null when ACTIVE. */
+    val pendingDeleteAt: Long? = null,
+    /** True when orphan cleanup found the encrypted file missing on disk. */
+    val isFileMissing: Boolean = false,
 )
 
 @Entity(tableName = "drafts")

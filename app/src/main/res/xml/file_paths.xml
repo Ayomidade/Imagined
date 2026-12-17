@@ -3,4 +3,7 @@
     <cache-path
         name="backup_share"
         path="backup_share/" />
+    <cache-path
+        name="camera_temp"
+        path="camera_temp/" />
 </paths>

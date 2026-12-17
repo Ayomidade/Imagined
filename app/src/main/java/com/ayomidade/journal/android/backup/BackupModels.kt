@@ -5,6 +5,20 @@ import kotlinx.serialization.Serializable
 import java.io.IOException
 
 @Serializable
+data class BackupAttachment(
+    val uuid: String,
+    val entryUuid: String,
+    val type: String,
+    val mimeType: String,
+    val byteSize: Long,
+    val durationMs: Long? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val sha256: String,
+    val createdAt: Long,
+)
+
+@Serializable
 data class BackupManifest(
     val formatVersion: Int,
     val appVersion: String,
@@ -13,6 +27,8 @@ data class BackupManifest(
     val entryCount: Int,
     val tagCount: Int,
     val attachmentCount: Int,
+    val totalAttachmentBytes: Long = 0L,
+    val attachments: List<BackupAttachment> = emptyList(),
 )
 
 @Serializable
@@ -52,9 +68,20 @@ data class BackupData(
     val theme: BackupTheme? = null,
 )
 
+data class BackupEstimate(
+    val entryCount: Int,
+    val attachmentCount: Int,
+    val totalAttachmentBytes: Long,
+    val estimatedTotalBytes: Long,
+    val freeSpaceBytes: Long,
+    val hasEnoughSpace: Boolean,
+)
+
 data class BackupPreview(
     val entryCount: Int,
     val tagCount: Int,
+    val attachmentCount: Int = 0,
+    val totalAttachmentBytes: Long = 0L,
     val earliestDate: CalendarDate?,
     val latestDate: CalendarDate?,
     val createdAt: Long,
@@ -78,11 +105,13 @@ data class RestoreResult(
     val unchangedCount: Int,
     val totalEntries: Int,
     val totalTags: Int,
+    val restoredAttachments: Int = 0,
 )
 
 data class ExportResult(
     val entryCount: Int,
     val tagCount: Int,
+    val attachmentCount: Int = 0,
     val createdAt: Long,
 )
 
@@ -91,10 +120,18 @@ enum class BackupStage {
     WRITING_BACKUP,
     VERIFYING_BACKUP,
     READING_BACKUP,
+    STAGING_MEDIA,
     SAVING_SNAPSHOT,
     RESTORING,
     UNDOING_RESTORE,
 }
+
+data class BackupProgress(
+    val stage: BackupStage,
+    val bytesProcessed: Long = 0L,
+    val totalBytes: Long = 0L,
+    val isCancellable: Boolean = true,
+)
 
 enum class PassphraseStrength {
     EMPTY,
@@ -128,6 +165,9 @@ sealed class BackupException(message: String, cause: Throwable? = null) : IOExce
     class CorruptFile(cause: Throwable? = null) : BackupException("Corrupt backup file", cause)
     class UnsupportedVersion(val version: Int? = null, cause: Throwable? = null) :
         BackupException("Unsupported backup version", cause)
+    class MissingMedia(cause: Throwable? = null) : BackupException("An attachment file is missing", cause)
+    class InsufficientSpace(cause: Throwable? = null) : BackupException("Not enough free storage space", cause)
+    class Cancelled(cause: Throwable? = null) : BackupException("Operation cancelled", cause)
     class IoError(cause: Throwable? = null) : BackupException("Could not read or write backup", cause)
 }
 

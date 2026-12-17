@@ -1,0 +1,339 @@
+package com.ayomidade.journal.android.ui.media
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.media.MediaLimits
+import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.media.RecordingState
+import com.ayomidade.journal.android.media.VoiceNoteRecorderController
+import com.ayomidade.journal.android.media.formatMediaDuration
+import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceRecorderSheet(
+    mediaStore: MediaStore,
+    onCompleted: (file: File, durationMs: Long, wasInterrupted: Boolean, reachedLimit: Boolean) -> Unit,
+    onError: (isLowSpace: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val controller = remember { VoiceNoteRecorderController.create(context, mediaStore) }
+    val state by controller.state.collectAsStateWithLifecycle()
+    val levels = remember { mutableStateListOf<Float>() }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val accents = LocalBrandAccents.current
+
+    LaunchedEffect(Unit) {
+        controller.start()
+    }
+
+    LaunchedEffect(state is RecordingState.Active) {
+        while (isActive) {
+            delay(100L)
+            controller.tick()
+            val current = controller.state.value
+            if (current is RecordingState.Active && !current.isPaused) {
+                levels.add(current.amplitude.coerceIn(0.08f, 1f))
+                if (levels.size > 32) levels.removeAt(0)
+            }
+        }
+    }
+
+    LaunchedEffect(state) {
+        when (val current = state) {
+            is RecordingState.Completed -> {
+                controller.consumeResult()
+                onCompleted(current.file, current.durationMs, current.wasInterrupted, current.reachedLimit)
+            }
+            is RecordingState.Error -> {
+                controller.consumeResult()
+                onError(current.isLowSpace)
+            }
+            else -> Unit
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        controller.handleBackgroundInterruption()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (controller.state.value is RecordingState.Active) {
+                controller.cancelAndDiscard()
+            }
+        }
+    }
+
+    val active = state as? RecordingState.Active
+
+    ModalBottomSheet(
+        onDismissRequest = {
+            if (active != null) {
+                controller.stopAndSave()
+            } else {
+                onDismiss()
+            }
+        },
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.media_recorder_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            val elapsedText = formatMediaDuration(active?.elapsedMs ?: 0L)
+            val maxText = formatMediaDuration(MediaLimits.MAX_AUDIO_DURATION_MS)
+            Text(
+                text = stringResource(R.string.media_recorder_timer, elapsedText, maxText),
+                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Medium),
+                color = if (active?.isWarning == true) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.testTag("recorder_timer_text"),
+            )
+
+            if (active?.isWarning == true) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.media_recorder_warning),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            } else if (active?.isPaused == true) {
+                Text(
+                    text = stringResource(R.string.media_recorder_paused),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            LevelMeter(
+                levels = levels,
+                activeColor = if (active?.isWarning == true) MaterialTheme.colorScheme.error else accents.accentRibbon,
+                inactiveColor = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        controller.cancelAndDiscard()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("recorder_discard_button"),
+                ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.media_recorder_discard))
+                }
+
+                val isPaused = active?.isPaused == true
+                OutlinedButton(
+                    onClick = { if (isPaused) controller.resume() else controller.pause() },
+                    enabled = active != null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("recorder_pause_resume_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        stringResource(
+                            if (isPaused) R.string.media_recorder_resume else R.string.media_recorder_pause,
+                        ),
+                    )
+                }
+            }
+
+            Button(
+                onClick = { controller.stopAndSave() },
+                enabled = active != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
+                    .testTag("recorder_save_button"),
+            ) {
+                Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.media_recorder_save))
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun LevelMeter(
+    levels: List<Float>,
+    activeColor: androidx.compose.ui.graphics.Color,
+    inactiveColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val barCount = 32
+        val gap = size.width / (barCount * 2.4f)
+        val barWidth = (size.width - gap * (barCount - 1)) / barCount
+        val centerY = size.height / 2f
+        val startIndex = (barCount - levels.size).coerceAtLeast(0)
+        for (i in 0 until barCount) {
+            val levelIndex = i - startIndex
+            val hasSample = levelIndex in levels.indices
+            val fraction = if (hasSample) levels[levelIndex] else 0.1f
+            val barHeight = (size.height * fraction).coerceAtLeast(4f)
+            val left = i * (barWidth + gap)
+            drawRoundRect(
+                color = if (hasSample) activeColor else inactiveColor,
+                topLeft = Offset(left, centerY - barHeight / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+        }
+    }
+}
+
+@Composable
+fun MicPermissionRationaleDialog(
+    onAllow: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.media_mic_permission_title)) },
+        text = { Text(stringResource(R.string.media_mic_permission_message)) },
+        confirmButton = {
+            Button(
+                onClick = onAllow,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("mic_permission_allow_button"),
+            ) {
+                Text(stringResource(R.string.media_mic_permission_allow))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun MicPermissionDeniedDialog(
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.media_mic_permission_title)) },
+        text = { Text(stringResource(R.string.media_mic_permission_denied_message)) },
+        confirmButton = {
+            Button(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("mic_permission_settings_button"),
+            ) {
+                Text(stringResource(R.string.media_open_settings))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}

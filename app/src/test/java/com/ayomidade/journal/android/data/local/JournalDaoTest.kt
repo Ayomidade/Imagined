@@ -225,32 +225,42 @@ class JournalDaoTest {
     }
 
     @Test
-    fun attachments_surviveEntryUpdateAndCascadeOnDelete() = runTest {
+    fun attachments_surviveEntryUpdateAndSupportPendingDeleteUndo() = runTest {
         val entryId = repository.createEntry(
             title = "With media",
-            body = "Placeholder test for Phase 2 schema",
+            body = "Schema v3 attachment lifecycle test",
             mood = Mood.GOOD,
             entryDate = CalendarDate(2026, 12, 17),
             tags = emptyList(),
         )
         val attachmentDao = database.attachmentDao()
+        val photoUuid = "11111111-1111-4111-8111-111111111111"
+        val audioUuid = "22222222-2222-4222-8222-222222222222"
         attachmentDao.insert(
             AttachmentEntity(
+                uuid = photoUuid,
                 entryId = entryId,
                 type = AttachmentType.PHOTO.storageValue,
-                filePath = "media/photo_1.jpg",
-                sizeBytes = 120_000L,
+                mimeType = "image/jpeg",
+                byteSize = 120_000L,
                 durationMs = null,
+                width = 1600,
+                height = 1200,
+                sha256 = "a".repeat(64),
                 createdAt = 1_700_000_000_000L,
             ),
         )
         attachmentDao.insert(
             AttachmentEntity(
+                uuid = audioUuid,
                 entryId = entryId,
                 type = AttachmentType.AUDIO.storageValue,
-                filePath = "media/note_1.m4a",
-                sizeBytes = 450_000L,
+                mimeType = "audio/mp4",
+                byteSize = 450_000L,
                 durationMs = 42_000L,
+                width = null,
+                height = null,
+                sha256 = "b".repeat(64),
                 createdAt = 1_700_000_001_000L,
             ),
         )
@@ -264,10 +274,23 @@ class JournalDaoTest {
             entryDate = CalendarDate(2026, 12, 17),
             tags = emptyList(),
         )
-        assertEquals(2, attachmentDao.observeForEntry(entryId).first().size)
+        assertEquals(2, attachmentDao.observeActiveForEntry(entryId).first().size)
 
-        // Deleting the entry cascades to attachments.
-        repository.deleteEntry(entryId)
-        assertTrue(attachmentDao.observeForEntry(entryId).first().isEmpty())
+        // Deleting the entry marks attachments PENDING_DELETE and sets entryId to null for undo.
+        val snapshot = repository.deleteEntry(entryId)!!
+        assertEquals(setOf(photoUuid, audioUuid), snapshot.attachmentUuids.toSet())
+        assertTrue(attachmentDao.observeActiveForEntry(entryId).first().isEmpty())
+        assertEquals(2, attachmentDao.getAllPendingDeletes().size)
+
+        // Restoring the entry reattaches and reactivates both rows.
+        val restoredId = repository.restoreEntry(snapshot)
+        assertEquals(entryId, restoredId)
+        assertEquals(2, attachmentDao.observeActiveForEntry(entryId).first().size)
+        assertTrue(attachmentDao.getAllPendingDeletes().isEmpty())
+
+        // Deleting again and purging removes the pending rows completely.
+        val secondSnapshot = repository.deleteEntry(entryId)!!
+        repository.purgeDeletedEntryAttachments(secondSnapshot)
+        assertTrue(attachmentDao.getAllOnce().isEmpty())
     }
 }

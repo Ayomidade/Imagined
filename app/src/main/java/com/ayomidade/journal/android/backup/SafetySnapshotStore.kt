@@ -65,7 +65,12 @@ class SafetySnapshotStore(
                     chunkSize = BackupCrypto.DEFAULT_CHUNK_SIZE,
                     closeUnderlying = false,
                 )
-                BackupArchive.writeArchive(gcmOut, manifest, data)
+                BackupArchive.writeArchive(
+                    output = gcmOut,
+                    manifest = manifest,
+                    data = data,
+                    includeAttachmentFiles = false,
+                )
                 fos.fd.sync()
             }
             if (previousBackupFile.exists()) previousBackupFile.delete()
@@ -147,7 +152,11 @@ class SafetySnapshotStore(
                     firstChunkAuthFailureIsWrongPassphrase = false,
                     closeUnderlying = false,
                 )
-                return BackupArchive.readAndValidate(gcmIn, JournalDatabase.VERSION)
+                return BackupArchive.readAndValidate(
+                    input = gcmIn,
+                    maxSchemaVersion = JournalDatabase.VERSION,
+                    expectAttachmentFiles = false,
+                )
             }
         } catch (e: BackupException) {
             throw e

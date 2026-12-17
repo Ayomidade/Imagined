@@ -26,14 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Password
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,13 +53,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.BuildConfig
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
+import com.ayomidade.journal.android.model.WeekStart
 import com.ayomidade.journal.android.security.BiometricAvailability
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
@@ -68,18 +67,24 @@ import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 fun SettingsScreen(
     settings: UserSettings,
     currentEntryCount: Int,
+    attachmentCount: Int,
+    usedMediaBytes: Long,
+    freeSpaceBytes: Long,
     hasSafetySnapshot: Boolean,
     biometricAvailability: BiometricAvailability,
     isWideLayout: Boolean,
     onBackupNow: () -> Unit,
     onRestoreFromBackup: () -> Unit,
     onUndoRestore: () -> Unit,
+    onDeleteSafetySnapshot: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onChangePin: () -> Unit,
     onToggleAllowScreenshots: (Boolean) -> Unit,
     onLockNow: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
+    onSelectWeekStart: (WeekStart) -> Unit,
+    onOpenTags: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -191,6 +196,23 @@ fun SettingsScreen(
             }
 
             item {
+                SettingsSection(title = stringResource(R.string.settings_section_journal)) {
+                    WeekStartPickerRow(
+                        selected = settings.weekStart,
+                        onSelect = onSelectWeekStart,
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Tag,
+                        title = stringResource(R.string.settings_tags_title),
+                        subtitle = stringResource(R.string.settings_tags_subtitle),
+                        onClick = onOpenTags,
+                        testTag = "settings_tags_row",
+                    )
+                }
+            }
+
+            item {
                 SettingsBackupSection(
                     settings = settings,
                     currentEntryCount = currentEntryCount,
@@ -198,25 +220,16 @@ fun SettingsScreen(
                     onBackupNow = onBackupNow,
                     onRestoreFromBackup = onRestoreFromBackup,
                     onUndoRestore = onUndoRestore,
+                    onDeleteSafetySnapshot = onDeleteSafetySnapshot,
                 )
             }
 
             item {
-                SettingsSection(title = stringResource(R.string.settings_section_coming_soon)) {
-                    SettingsPlaceholderRow(
-                        icon = Icons.Outlined.PhotoLibrary,
-                        title = stringResource(R.string.settings_coming_photos_title),
-                        subtitle = stringResource(R.string.settings_coming_photos_subtitle),
-                        testTag = "settings_placeholder_photos",
-                    )
-                    SettingsDivider()
-                    SettingsPlaceholderRow(
-                        icon = Icons.Outlined.Mic,
-                        title = stringResource(R.string.settings_coming_voice_title),
-                        subtitle = stringResource(R.string.settings_coming_voice_subtitle),
-                        testTag = "settings_placeholder_voice",
-                    )
-                }
+                SettingsStorageSection(
+                    attachmentCount = attachmentCount,
+                    usedBytes = usedMediaBytes,
+                    freeBytes = freeSpaceBytes,
+                )
             }
 
             item {
@@ -384,58 +397,6 @@ internal fun SettingsActionRow(
     }
 }
 
-@Composable
-private fun SettingsPlaceholderRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    testTag: String,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .alpha(0.55f)
-            .semantics(mergeDescendants = true) { disabled() }
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_coming_badge),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemePickerRow(
@@ -491,6 +452,69 @@ private fun ThemePickerRow(
                         onClick = { onSelect(mode) },
                         selected = mode == selected,
                         modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
+                    ) {
+                        Text(label, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekStartPickerRow(
+    selected: WeekStart,
+    onSelect: (WeekStart) -> Unit,
+) {
+    val options = listOf(
+        WeekStart.MONDAY to stringResource(R.string.settings_week_start_monday),
+        WeekStart.SUNDAY to stringResource(R.string.settings_week_start_sunday),
+    )
+    val highFontScale = LocalDensity.current.fontScale >= 1.45f
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.CalendarMonth,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.settings_week_start_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        if (highFontScale) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for ((weekStart, label) in options) {
+                    FilterChip(
+                        selected = weekStart == selected,
+                        onClick = { onSelect(weekStart) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("settings_week_start_${weekStart.storageValue}"),
+                    )
+                }
+            }
+        } else {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, (weekStart, label) ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                        onClick = { onSelect(weekStart) },
+                        selected = weekStart == selected,
+                        modifier = Modifier.testTag("settings_week_start_${weekStart.storageValue}"),
                     ) {
                         Text(label, maxLines = 1)
                     }
