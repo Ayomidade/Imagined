@@ -91,8 +91,10 @@ class PinHasher(
         derived.fill(0)
 
         val elapsedMs = elapsedNs / 1_000_000.0
-        val scaled = ((probeIterations.toDouble() * targetDurationMs) / elapsedMs).toLong()
-        val rounded = ((scaled + 5_000L) / 10_000L) * 10_000L
+        val targetScaled = ((probeIterations.toDouble() * targetDurationMs) / elapsedMs).toLong()
+        val maxUnlockScaled = ((probeIterations.toDouble() * DEFAULT_MAX_UNLOCK_DURATION_MS) / elapsedMs).toLong()
+        val bounded = minOf(targetScaled, maxUnlockScaled)
+        val rounded = ((bounded + 5_000L) / 10_000L) * 10_000L
         return rounded.coerceIn(minIterations.toLong(), maxIterations.toLong()).toInt()
     }
 
@@ -118,9 +120,10 @@ class PinHasher(
         const val HASH_LENGTH_BYTES = 32
         const val ALGORITHM_SHA256 = "PBKDF2WithHmacSHA256"
         const val DEFAULT_TARGET_DURATION_MS = 300L
+        const val DEFAULT_MAX_UNLOCK_DURATION_MS = 1_000L
         const val DEFAULT_MIN_ITERATIONS = 120_000
         const val DEFAULT_MAX_ITERATIONS = 600_000
-        const val DEFAULT_PROBE_ITERATIONS = 40_000
+        const val DEFAULT_PROBE_ITERATIONS = 20_000
 
         fun validatePin(pin: CharArray) {
             require(pin.size == PIN_LENGTH) { "PIN must be $PIN_LENGTH digits" }

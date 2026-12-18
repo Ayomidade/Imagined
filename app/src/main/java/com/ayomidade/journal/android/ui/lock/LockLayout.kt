@@ -56,18 +56,27 @@ fun AdaptivePinScaffold(
 
     BoxWithConstraints(
         modifier = baseModifier
-            .then(insetModifier)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .then(insetModifier),
         contentAlignment = Alignment.Center,
     ) {
-        val availableHeight = maxHeight
-        val isWideCompactHeight = maxWidth >= 560.dp && availableHeight < 560.dp
-        val keySize = if (availableHeight < 640.dp || isWideCompactHeight) 56.dp else 68.dp
+        val horizontalPad = if (maxWidth < 360.dp) 12.dp else 24.dp
+        val verticalPad = if (maxHeight < 420.dp) 8.dp else 16.dp
+        val availableWidth = maxWidth - horizontalPad * 2
+        val availableHeight = maxHeight - verticalPad * 2
+        val isWideCompactHeight = availableWidth >= 420.dp && availableHeight < 400.dp ||
+            (availableWidth >= 520.dp && availableHeight < 520.dp)
+        val keySize = when {
+            availableWidth < 260.dp || availableHeight < 340.dp -> 48.dp
+            availableHeight < 500.dp -> 50.dp
+            availableHeight < 640.dp || isWideCompactHeight -> 56.dp
+            else -> 68.dp
+        }
 
         if (isWideCompactHeight) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = verticalPad)
                     .widthIn(max = 820.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.Center,
@@ -78,7 +87,7 @@ fun AdaptivePinScaffold(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     content = header,
                 )
-                Spacer(modifier = Modifier.width(32.dp))
+                Spacer(modifier = Modifier.width(if (availableWidth < 500.dp) 16.dp else 32.dp))
                 Column(
                     modifier = Modifier.weight(1f).widthIn(max = 320.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -90,15 +99,16 @@ fun AdaptivePinScaffold(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = verticalPad)
                     .widthIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 header()
-                Spacer(modifier = Modifier.height(if (availableHeight < 700.dp) 24.dp else 36.dp))
+                Spacer(modifier = Modifier.height(if (availableHeight < 520.dp) 12.dp else if (availableHeight < 700.dp) 24.dp else 36.dp))
                 keypad(keySize)
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
     }

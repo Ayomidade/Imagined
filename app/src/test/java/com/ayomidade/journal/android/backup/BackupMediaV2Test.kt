@@ -173,14 +173,14 @@ class BackupMediaV2Test {
         assertEquals(1, exportResult.entryCount)
         assertEquals(2, exportResult.attachmentCount)
 
-        // Header reports format version 4.
+        // Header reports format version 5.
         val header = FileInputStream(backupFile).use { fastCrypto.readHeader(it) }
-        assertEquals(4, header.formatVersion)
+        assertEquals(5, header.formatVersion)
 
         // Restore onto a brand-new device with a different Keystore-wrapped media key.
         val target = newDevice { 1_800_000_000_000L }
         val parsed = target.manager.inspectFile(backupFile, passphrase.toCharArray())
-        assertEquals(4, parsed.manifest.formatVersion)
+        assertEquals(5, parsed.manifest.formatVersion)
         assertEquals(2, parsed.preview.attachmentCount)
         assertEquals(expectedPhotoBytes.size.toLong() + audioBytes.size.toLong(), parsed.preview.totalAttachmentBytes)
 

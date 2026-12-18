@@ -89,7 +89,8 @@ import com.ayomidade.journal.android.ui.components.VeloraEmptyState
 import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
-import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
+import com.ayomidade.journal.android.ui.theme.journalPreviewBodyStyleFor
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @Composable
@@ -675,7 +676,7 @@ private fun SearchResultCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = bodyAnnotated,
-                    style = JournalPreviewBodyStyle,
+                    style = journalPreviewBodyStyleFor(LocalAppLanguage.current.usesSystemDiacriticFonts),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,

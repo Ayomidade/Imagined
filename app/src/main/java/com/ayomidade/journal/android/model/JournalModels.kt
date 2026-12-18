@@ -1,5 +1,7 @@
 package com.ayomidade.journal.android.model
 
+import com.ayomidade.journal.android.letters.EntryKind
+
 data class JournalEntry(
     val id: Long,
     val uuid: String,
@@ -12,8 +14,17 @@ data class JournalEntry(
     val updatedAt: Long,
     val pinnedAt: Long? = null,
     val hidden: Boolean = false,
+    val kind: EntryKind = EntryKind.ENTRY,
+    val sealedUntil: CalendarDate? = null,
+    val sealedAt: Long? = null,
+    val openedAt: Long? = null,
+    val openedEarly: Boolean = false,
+    val label: String? = null,
+    val moodNow: Mood? = null,
 ) {
     val isPinned: Boolean get() = pinnedAt != null
+    val isLetter: Boolean get() = kind == EntryKind.LETTER
+    val isOpenedLetter: Boolean get() = kind == EntryKind.LETTER && openedAt != null
 }
 
 data class DayGroup(
@@ -38,6 +49,7 @@ data class Draft(
     companion object {
         const val NEW_ENTRY_KEY = 0L
         const val NEW_VAULT_ENTRY_KEY = -1L
+        const val NEW_LETTER_KEY = -2L
         fun keyFor(entryId: Long?, isVault: Boolean = false): Long =
             entryId ?: if (isVault) NEW_VAULT_ENTRY_KEY else NEW_ENTRY_KEY
     }
@@ -165,9 +177,39 @@ data class UserSettings(
     val cachedFolderBackupAt: Long? = null,
     val cachedCloudBackupAt: Long? = null,
     val cachedDestinationNeedsAttention: Boolean = false,
+    /** Time of day (local wall clock) when letter-ready notifications fire; exported in backup v5. */
+    val letterNotificationHour: Int = com.ayomidade.journal.android.letters.LetterConstants.DEFAULT_NOTIFICATION_HOUR,
+    val letterNotificationMinute: Int = com.ayomidade.journal.android.letters.LetterConstants.DEFAULT_NOTIFICATION_MINUTE,
+    /** Local-only UTC high-water mark so clock rollback never re-seals a ready letter. */
+    val letterHighWaterMarkUtcMillis: Long = 0L,
+    /** Local-only sorted ISO dates of pending unopened letters so alarms never open Room. */
+    val cachedLetterOpenDates: Set<String> = emptySet(),
+    /** Local-only ISO yyyy-MM-dd when the last letter-ready notification was posted. */
+    val lastLetterNotificationDateIso: String? = null,
+    /** Local-only flag tracking whether the first-seal notification explanation was shown. */
+    val hasSeenLetterNotificationPrompt: Boolean = false,
+    /** Patterns master switch; exported in backup settings. */
+    val patternsEnabled: Boolean = true,
+    /** Pattern types hidden by the user; exported in backup settings. */
+    val hiddenPatternTypes: Set<com.ayomidade.journal.android.patterns.PatternType> = emptySet(),
+    /** Whether the weekly review ("Your week") card and screen are enabled; exported in backup settings. */
+    val weeklyReviewEnabled: Boolean = true,
+    /** Optional generic Sunday-evening notification for "Your week" (off by default); exported in backup settings. */
+    val weeklyReviewNotificationEnabled: Boolean = false,
+    val weeklyReviewNotificationHour: Int = DEFAULT_WEEKLY_REVIEW_HOUR,
+    val weeklyReviewNotificationMinute: Int = DEFAULT_WEEKLY_REVIEW_MINUTE,
+    /** Local-only ISO yyyy-MM-dd when the last weekly-review notification was posted. */
+    val lastWeeklyReviewNotificationDateIso: String? = null,
+    /** Selected in-app language (per-app locale); local-only preference. */
+    val appLanguage: com.ayomidade.journal.android.i18n.AppLanguage =
+        com.ayomidade.journal.android.i18n.AppLanguage.SYSTEM,
+    /** Local-only Lite mode override: null means auto (on for low-RAM devices), true=on, false=off. */
+    val liteModeOverride: Boolean? = null,
 ) {
     companion object {
         val DEFAULT_REMINDER_DAYS: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)
+        const val DEFAULT_WEEKLY_REVIEW_HOUR = 19
+        const val DEFAULT_WEEKLY_REVIEW_MINUTE = 0
     }
 }
 
@@ -279,6 +321,13 @@ data class DeletedEntrySnapshot(
     val attachmentUuids: List<String> = emptyList(),
     val pinnedAt: Long? = null,
     val hidden: Boolean = false,
+    val kind: EntryKind = EntryKind.ENTRY,
+    val sealedUntil: CalendarDate? = null,
+    val sealedAt: Long? = null,
+    val openedAt: Long? = null,
+    val openedEarly: Boolean = false,
+    val label: String? = null,
+    val moodNow: Mood? = null,
 )
 
 sealed interface PinToggleResult {

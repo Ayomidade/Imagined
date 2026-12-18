@@ -2,6 +2,7 @@ package com.ayomidade.journal.android.data.local
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.ayomidade.journal.android.i18n.TextNormalizer
 import java.util.UUID
 
 /**
@@ -137,6 +138,139 @@ object DatabaseMigrations {
         }
     }
 
+    /**
+     * Adds letter columns and index to entries so sealed letters can be filtered out in SQL.
+     */
+    val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'ENTRY'")
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `sealedUntil` TEXT")
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `sealedAt` INTEGER")
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `openedAt` INTEGER")
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `openedEarly` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `label` TEXT")
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `moodNow` INTEGER")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_entries_kind_openedAt_sealedUntil` ON `entries` (`kind`, `openedAt`, `sealedUntil`)",
+            )
+        }
+    }
+
+    /**
+     * Re-normalizes tag keys using diacritic-insensitive folding (merging any colliding tags
+     * safely while keeping the earliest tag row) and rebuilds entries_fts with diacritic-folded
+     * text so queries like "se" match "ṣe" and "odo" match "ọdọ" on every SQLCipher build.
+     * Unopened sealed letters remain excluded from entries_fts.
+     */
+    val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            class TagRow(val id: Long, val name: String, val oldNormalized: String)
+            val tags = mutableListOf<TagRow>()
+            db.query("SELECT id, name, normalizedName FROM tags ORDER BY id ASC").use { c ->
+                while (c.moveToNext()) {
+                    tags.add(TagRow(c.getLong(0), c.getString(1), c.getString(2)))
+                }
+            }
+            val winnerByKey = LinkedHashMap<String, TagRow>()
+            val duplicateToWinner = mutableListOf<Pair<Long, Long>>()
+            for (tag in tags) {
+                val newKey = TextNormalizer.normalizeTagKey(tag.name)
+                val existing = winnerByKey[newKey]
+                if (existing == null) {
+                    winnerByKey[newKey] = tag
+                } else {
+                    duplicateToWinner.add(tag.id to existing.id)
+                }
+            }
+            if (duplicateToWinner.isNotEmpty()) {
+                val insertLink = db.compileStatement(
+                    "INSERT OR IGNORE INTO entry_tags (entryId, tagId) SELECT entryId, ? FROM entry_tags WHERE tagId = ?",
+                )
+                val deleteLinks = db.compileStatement("DELETE FROM entry_tags WHERE tagId = ?")
+                val deleteTag = db.compileStatement("DELETE FROM tags WHERE id = ?")
+                try {
+                    for ((dupId, winnerId) in duplicateToWinner) {
+                        insertLink.clearBindings()
+                        insertLink.bindLong(1, winnerId)
+                        insertLink.bindLong(2, dupId)
+                        insertLink.executeInsert()
+
+                        deleteLinks.clearBindings()
+                        deleteLinks.bindLong(1, dupId)
+                        deleteLinks.executeUpdateDelete()
+
+                        deleteTag.clearBindings()
+                        deleteTag.bindLong(1, dupId)
+                        deleteTag.executeUpdateDelete()
+                    }
+                } finally {
+                    insertLink.close()
+                    deleteLinks.close()
+                    deleteTag.close()
+                }
+            }
+            val updateTag = db.compileStatement("UPDATE tags SET normalizedName = ? WHERE id = ?")
+            try {
+                for ((newKey, winner) in winnerByKey) {
+                    if (winner.oldNormalized != newKey) {
+                        updateTag.clearBindings()
+                        updateTag.bindString(1, "\u0000mig89_${winner.id}")
+                        updateTag.bindLong(2, winner.id)
+                        updateTag.executeUpdateDelete()
+                    }
+                }
+                for ((newKey, winner) in winnerByKey) {
+                    if (winner.oldNormalized != newKey) {
+                        updateTag.clearBindings()
+                        updateTag.bindString(1, newKey)
+                        updateTag.bindLong(2, winner.id)
+                        updateTag.executeUpdateDelete()
+                    }
+                }
+            } finally {
+                updateTag.close()
+            }
+
+            val tagNameById = HashMap<Long, String>()
+            db.query("SELECT id, name FROM tags").use { c ->
+                while (c.moveToNext()) {
+                    tagNameById[c.getLong(0)] = c.getString(1)
+                }
+            }
+            val tagNamesByEntry = HashMap<Long, MutableList<String>>()
+            db.query("SELECT entryId, tagId FROM entry_tags").use { c ->
+                while (c.moveToNext()) {
+                    val name = tagNameById[c.getLong(1)] ?: continue
+                    tagNamesByEntry.getOrPut(c.getLong(0)) { mutableListOf() }.add(name)
+                }
+            }
+            db.execSQL("DELETE FROM entries_fts")
+            val insertFts = db.compileStatement(
+                "INSERT INTO entries_fts (docid, title, body, tags) VALUES (?, ?, ?, ?)",
+            )
+            try {
+                db.query(
+                    "SELECT id, title, body FROM entries WHERE kind != 'LETTER' OR openedAt IS NOT NULL",
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val title = c.getString(1)
+                        val body = c.getString(2)
+                        val joinedTags = tagNamesByEntry[id].orEmpty().joinToString(" ")
+                        insertFts.clearBindings()
+                        insertFts.bindLong(1, id)
+                        insertFts.bindString(2, TextNormalizer.normalizeForSearchIndex(title))
+                        insertFts.bindString(3, TextNormalizer.normalizeForSearchIndex(body))
+                        insertFts.bindString(4, TextNormalizer.normalizeForSearchIndex(joinedTags))
+                        insertFts.executeInsert()
+                    }
+                }
+            } finally {
+                insertFts.close()
+            }
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -144,6 +278,8 @@ object DatabaseMigrations {
         MIGRATION_4_5,
         MIGRATION_5_6,
         MIGRATION_6_7,
+        MIGRATION_7_8,
+        MIGRATION_8_9,
     )
 
     private fun backfillUuids(db: SupportSQLiteDatabase, tableName: String) {

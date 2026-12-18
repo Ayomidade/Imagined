@@ -222,26 +222,27 @@ class CalendarQueryTest {
             attachmentCounts = emptyMap(),
             showBackupReminder = false,
         )
-        assertEquals(0, findTimelineIndexForDate(plain, d17))
-        assertEquals(3, findTimelineIndexForDate(plain, d10))
-        assertEquals(3, findTimelineIndexForDate(plain, CalendarDate(2026, 12, 14)))
-        assertEquals(5, findTimelineIndexForDate(plain, CalendarDate(2025, 1, 1)))
+        // 1 letters card is always shown on the timeline.
+        assertEquals(1, findTimelineIndexForDate(plain, d17))
+        assertEquals(4, findTimelineIndexForDate(plain, d10))
+        assertEquals(4, findTimelineIndexForDate(plain, CalendarDate(2026, 12, 14)))
+        assertEquals(6, findTimelineIndexForDate(plain, CalendarDate(2025, 1, 1)))
 
         val withBanners = plain.copy(showBackupReminder = true, pendingDraft = draft)
-        assertEquals(2, findTimelineIndexForDate(withBanners, d17))
-        assertEquals(5, findTimelineIndexForDate(withBanners, d10))
-        assertEquals(7, findTimelineIndexForDate(withBanners, d02))
+        assertEquals(3, findTimelineIndexForDate(withBanners, d17))
+        assertEquals(6, findTimelineIndexForDate(withBanners, d10))
+        assertEquals(8, findTimelineIndexForDate(withBanners, d02))
 
-        // 1 backup + 1 draft + (1 pinned header + 2 pinned entries) + 1 onThisDay + 1 prompt + 1 insights = 8
+        // 1 backup + 1 draft + (1 pinned header + 2 pinned entries) + 1 onThisDay + 1 prompt + 1 insights + 1 letters = 9
         val withAllFeatures = withBanners.copy(
             pinnedEntries = listOf(dummyEntry(1, d17), dummyEntry(3, d10)),
             onThisDayEntries = listOf(dummyEntry(99, CalendarDate(2025, 12, 17))),
             promptOfTheDay = WritingPrompts.promptOfTheDay(d17),
             insightsPreview = TimelineInsightsPreview(allTimeCount = 4),
         )
-        assertEquals(8, findTimelineIndexForDate(withAllFeatures, d17))
-        assertEquals(11, findTimelineIndexForDate(withAllFeatures, d10))
-        assertEquals(13, findTimelineIndexForDate(withAllFeatures, d02))
+        assertEquals(9, findTimelineIndexForDate(withAllFeatures, d17))
+        assertEquals(12, findTimelineIndexForDate(withAllFeatures, d10))
+        assertEquals(14, findTimelineIndexForDate(withAllFeatures, d02))
 
         val empty = plain.copy(dayGroups = emptyList())
         assertNull(findTimelineIndexForDate(empty, d17))

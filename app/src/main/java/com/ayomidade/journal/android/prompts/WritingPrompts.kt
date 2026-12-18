@@ -12,6 +12,7 @@ enum class PromptTheme(val label: String) {
     CONNECTION("Connection"),
     CREATIVITY("Creativity"),
     REST("Rest"),
+    EVERYDAY_LIFE("Everyday life"),
 }
 
 data class WritingPrompt(
@@ -83,30 +84,50 @@ object WritingPrompts {
         WritingPrompt("res_4", PromptTheme.REST, "What small ritual helps you leave the workday behind?"),
         WritingPrompt("res_5", PromptTheme.REST, "What does your body seem to be asking for today?"),
         WritingPrompt("res_6", PromptTheme.REST, "Name one unfinished task that can safely wait until tomorrow."),
+
+        // Everyday life (8)
+        WritingPrompt("evl_1", PromptTheme.EVERYDAY_LIFE, "How did your commute or daily errand go today, and what did you notice along the way?"),
+        WritingPrompt("evl_2", PromptTheme.EVERYDAY_LIFE, "What meal or snack comforted you today, or what are you craving from home?"),
+        WritingPrompt("evl_3", PromptTheme.EVERYDAY_LIFE, "Which family member or friend checked in on you recently, even with a short message?"),
+        WritingPrompt("evl_4", PromptTheme.EVERYDAY_LIFE, "When everyday bills, power outages, or delays tested your patience today, what helped you reset?"),
+        WritingPrompt("evl_5", PromptTheme.EVERYDAY_LIFE, "What small kindness did you see in your neighborhood, market, or workplace today?"),
+        WritingPrompt("evl_6", PromptTheme.EVERYDAY_LIFE, "How did your work, study, or side project move forward today, even in a tiny way?"),
+        WritingPrompt("evl_7", PromptTheme.EVERYDAY_LIFE, "What ordinary sound or sight from your street made you feel grounded today?"),
+        WritingPrompt("evl_8", PromptTheme.EVERYDAY_LIFE, "What small joy made today feel lighter without costing a thing?"),
     )
 
     private const val CYCLE_STRIDE = 17L
     private const val CYCLE_SHIFT = 7L
 
     /**
-     * Picks a deterministic prompt for [date], independent of time zone.
-     * Uses a coprime stride so every prompt appears once per 42-day cycle and consecutive days
-     * always yield different prompts, including across cycle boundaries.
+     * Picks a deterministic prompt for [date] in [language], independent of time zone.
+     * Falls back to English if the requested pack is empty.
      */
-    fun promptOfTheDay(date: CalendarDate): WritingPrompt {
-        val count = ALL.size.toLong()
+    fun promptOfTheDay(
+        date: CalendarDate,
+        language: com.ayomidade.journal.android.i18n.AppLanguage =
+            com.ayomidade.journal.android.i18n.AppLanguage.EN,
+    ): WritingPrompt {
+        val pool = LocalPromptPacks.promptsFor(language).ifEmpty { ALL }
+        val count = pool.size.toLong()
         val epochDay = LocalDate.of(date.year, date.month, date.day).toEpochDay()
         val cycle = Math.floorDiv(epochDay, count)
         val index = Math.floorMod(epochDay * CYCLE_STRIDE + cycle * CYCLE_SHIFT, count).toInt()
-        return ALL[index]
+        return pool[index]
     }
 
-    fun randomPrompt(excludeId: String? = null, random: Random = Random.Default): WritingPrompt {
-        if (ALL.size <= 1 || excludeId == null) {
-            return ALL[random.nextInt(ALL.size)]
+    fun randomPrompt(
+        excludeId: String? = null,
+        random: Random = Random.Default,
+        language: com.ayomidade.journal.android.i18n.AppLanguage =
+            com.ayomidade.journal.android.i18n.AppLanguage.EN,
+    ): WritingPrompt {
+        val pool = LocalPromptPacks.promptsFor(language).ifEmpty { ALL }
+        if (pool.size <= 1 || excludeId == null) {
+            return pool[random.nextInt(pool.size)]
         }
-        val candidates = ALL.filter { it.id != excludeId }
-        return if (candidates.isEmpty()) ALL[0] else candidates[random.nextInt(candidates.size)]
+        val candidates = pool.filter { it.id != excludeId }
+        return if (candidates.isEmpty()) pool[0] else candidates[random.nextInt(candidates.size)]
     }
 
     /** Inserts [promptText] as the first line of the body while keeping any existing text intact. */

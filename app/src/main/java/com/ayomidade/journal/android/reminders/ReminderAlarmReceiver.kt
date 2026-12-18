@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.ayomidade.journal.android.backup.BackupReminderPolicy
 import com.ayomidade.journal.android.data.local.SettingsRepository
+import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.model.CalendarDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action != ReminderContract.ACTION_WRITING_REMINDER &&
-            action != ReminderContract.ACTION_BACKUP_REMINDER
+            action != ReminderContract.ACTION_BACKUP_REMINDER &&
+            action != ReminderContract.ACTION_LETTER_READY &&
+            action != ReminderContract.ACTION_WEEKLY_REVIEW
         ) {
             return
         }
@@ -40,6 +43,12 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                     ReminderContract.ACTION_BACKUP_REMINDER -> {
                         handleBackupAlarm(appContext, settingsRepo, scheduler, now)
+                    }
+                    ReminderContract.ACTION_LETTER_READY -> {
+                        handleLetterAlarm(appContext, settingsRepo, scheduler, now)
+                    }
+                    ReminderContract.ACTION_WEEKLY_REVIEW -> {
+                        handleWeeklyReviewAlarm(appContext, settingsRepo, scheduler, now)
                     }
                 }
             } finally {
@@ -108,6 +117,79 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 false
             }
             scheduler.scheduleBackupReminder(now = now.plusSeconds(1))
+            return posted
+        }
+
+        internal suspend fun handleLetterAlarm(
+            context: Context,
+            settingsRepository: SettingsRepository,
+            scheduler: ReminderScheduler,
+            now: ZonedDateTime,
+        ): Boolean {
+            val settings = settingsRepository.settings.first()
+            if (settings.cachedLetterOpenDates.isEmpty()) {
+                scheduler.cancelLetterAlarm()
+                return false
+            }
+            val nowMillis = now.toInstant().toEpochMilli()
+            settingsRepository.updateLetterHighWaterMark(nowMillis)
+            val effectiveDate = LetterStatusEvaluator.effectiveDate(
+                nowUtcMillis = nowMillis,
+                highWaterMarkUtcMillis = settings.letterHighWaterMarkUtcMillis,
+                zoneId = now.zone,
+            )
+            val effectiveIso = effectiveDate.toIsoString()
+            val todayIso = CalendarDate(now.year, now.monthValue, now.dayOfMonth).toIsoString()
+            val hasDueLetter = settings.cachedLetterOpenDates.any { it <= effectiveIso }
+            val alreadyNotifiedToday = settings.lastLetterNotificationDateIso == todayIso
+            var nextLastNotified = settings.lastLetterNotificationDateIso
+            val posted = if (hasDueLetter && !alreadyNotifiedToday) {
+                ReminderNotifications.postLetterReady(context).also { sent ->
+                    if (sent) {
+                        settingsRepository.setLastLetterNotificationDate(todayIso)
+                        nextLastNotified = todayIso
+                    }
+                }
+            } else {
+                false
+            }
+            scheduler.scheduleLetterAlarm(
+                openDatesIso = settings.cachedLetterOpenDates,
+                lastNotifiedDateIso = nextLastNotified,
+                hour = settings.letterNotificationHour,
+                minute = settings.letterNotificationMinute,
+                now = now.plusSeconds(1),
+            )
+            return posted
+        }
+
+        internal suspend fun handleWeeklyReviewAlarm(
+            context: Context,
+            settingsRepository: SettingsRepository,
+            scheduler: ReminderScheduler,
+            now: ZonedDateTime,
+        ): Boolean {
+            val settings = settingsRepository.settings.first()
+            if (!settings.weeklyReviewEnabled || !settings.weeklyReviewNotificationEnabled) {
+                scheduler.cancelWeeklyReviewAlarm()
+                return false
+            }
+            val todayIso = CalendarDate(now.year, now.monthValue, now.dayOfMonth).toIsoString()
+            val alreadyNotifiedToday = settings.lastWeeklyReviewNotificationDateIso == todayIso
+            val posted = if (!alreadyNotifiedToday) {
+                ReminderNotifications.postWeeklyReview(context).also { sent ->
+                    if (sent) {
+                        settingsRepository.setLastWeeklyReviewNotificationDate(todayIso)
+                    }
+                }
+            } else {
+                false
+            }
+            scheduler.scheduleWeeklyReviewAlarm(
+                hour = settings.weeklyReviewNotificationHour,
+                minute = settings.weeklyReviewNotificationMinute,
+                now = now.plusSeconds(1),
+            )
             return posted
         }
     }

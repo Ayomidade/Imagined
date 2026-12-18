@@ -29,8 +29,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -64,6 +66,8 @@ fun InsightsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedRange by viewModel.selectedRange.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val patternsState by viewModel.patternsState.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -85,44 +89,80 @@ fun InsightsScreen(
             )
         },
     ) { innerPadding ->
-        when (val current = state) {
-            InsightsUiState.Loading -> {
-                Box(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+                Tab(
+                    selected = selectedTab == InsightsTab.OVERVIEW,
+                    onClick = { viewModel.selectTab(InsightsTab.OVERVIEW) },
+                    text = { Text(stringResource(R.string.insights_tab_overview)) },
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.testTag("insights_loading"))
-                }
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("insights_tab_overview"),
+                )
+                Tab(
+                    selected = selectedTab == InsightsTab.PATTERNS,
+                    onClick = { viewModel.selectTab(InsightsTab.PATTERNS) },
+                    text = { Text(stringResource(R.string.insights_tab_patterns)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("insights_tab_patterns"),
+                )
             }
-            is InsightsUiState.Content -> {
-                if (current.data.allTimeCount == 0) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        VeloraEmptyState(
-                            illustration = VeloraIllustrationKind.EMPTY_JOURNAL,
-                            title = stringResource(R.string.insights_empty),
-                            illustrationSize = 160.dp,
-                            titleTestTag = "insights_empty_text",
-                        )
+            when (selectedTab) {
+                InsightsTab.OVERVIEW -> {
+                    when (val current = state) {
+                        InsightsUiState.Loading -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.testTag("insights_loading"))
+                            }
+                        }
+                        is InsightsUiState.Content -> {
+                            if (current.data.allTimeCount == 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    VeloraEmptyState(
+                                        illustration = VeloraIllustrationKind.EMPTY_JOURNAL,
+                                        title = stringResource(R.string.insights_empty),
+                                        illustrationSize = 160.dp,
+                                        titleTestTag = "insights_empty_text",
+                                    )
+                                }
+                            } else {
+                                InsightsContentBody(
+                                    data = current.data,
+                                    showStreaks = current.showStreaks,
+                                    selectedRange = selectedRange,
+                                    isWideLayout = isWideLayout,
+                                    onSelectRange = viewModel::selectRange,
+                                    onTagClick = onTagClick,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
                     }
-                } else {
-                    InsightsContentBody(
-                        data = current.data,
-                        showStreaks = current.showStreaks,
-                        selectedRange = selectedRange,
+                }
+                InsightsTab.PATTERNS -> {
+                    PatternsTabContent(
+                        isLoading = patternsState.isLoading,
+                        patternsEnabled = patternsState.patternsEnabled,
+                        hiddenTypes = patternsState.hiddenTypes,
+                        report = patternsState.report,
                         isWideLayout = isWideLayout,
-                        onSelectRange = viewModel::selectRange,
-                        onTagClick = onTagClick,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
+                        onEnablePatterns = { viewModel.setPatternsEnabled(true) },
+                        onHidePatternType = { viewModel.setPatternTypeHidden(it, true) },
+                        onShowPatternType = { viewModel.setPatternTypeHidden(it, false) },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -338,7 +378,13 @@ private fun StreakCard(streaks: StreakSummary) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityCard(data: InsightsData) {
-    val formatter = remember { NumberFormat.getIntegerInstance() }
+    val activeLanguage = com.ayomidade.journal.android.ui.theme.LocalAppLanguage.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val formatter = remember(activeLanguage, context) {
+        NumberFormat.getIntegerInstance(
+            com.ayomidade.journal.android.i18n.LanguageManager.resolveFormattingLocale(activeLanguage, context),
+        )
+    }
     InsightsCard(
         title = stringResource(R.string.insights_activity_title),
         testTag = "insights_activity_card",

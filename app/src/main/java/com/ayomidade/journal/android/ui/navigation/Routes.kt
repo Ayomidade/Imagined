@@ -29,7 +29,10 @@ data class EditorRoute(
 )
 
 @Serializable
-data object InsightsRoute
+data class InsightsRoute(val openPatterns: Boolean = false)
+
+@Serializable
+data object WeeklyReviewRoute
 
 @Serializable
 data object TemplatesRoute
@@ -63,3 +66,15 @@ data object AutoBackupRoute
 
 @Serializable
 data object PrivacyProofRoute
+
+@Serializable
+data object LettersRoute
+
+@Serializable
+data object LetterComposerRoute
+
+@Serializable
+data class LetterOpeningRoute(
+    val entryId: Long,
+    val openedEarly: Boolean = false,
+)

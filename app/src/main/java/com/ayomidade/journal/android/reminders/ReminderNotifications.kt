@@ -40,7 +40,23 @@ object ReminderNotifications {
             description = context.getString(R.string.reminder_channel_backup_desc)
             lockscreenVisibility = Notification.VISIBILITY_SECRET
         }
-        manager.createNotificationChannels(listOf(writing, backup))
+        val letters = NotificationChannel(
+            ReminderContract.CHANNEL_LETTERS,
+            context.getString(R.string.reminder_channel_letters_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.reminder_channel_letters_desc)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+        val weekly = NotificationChannel(
+            ReminderContract.CHANNEL_WEEKLY_REVIEW,
+            context.getString(R.string.reminder_channel_weekly_review_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.reminder_channel_weekly_review_desc)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+        manager.createNotificationChannels(listOf(writing, backup, letters, weekly))
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -178,6 +194,70 @@ object ReminderNotifications {
             NotificationManagerCompat.from(context).notify(
                 ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
                 buildBackupNeedsAttentionNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    fun buildLetterReadyNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_LETTERS,
+            requestCode = ReminderContract.REQUEST_CODE_LETTER_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_LETTERS)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.letter_notification_title))
+            .setContentText(context.getString(R.string.letter_notification_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postLetterReady(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_LETTER,
+                buildLetterReadyNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    fun buildWeeklyReviewNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_WEEKLY_REVIEW,
+            requestCode = ReminderContract.REQUEST_CODE_WEEKLY_REVIEW_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_WEEKLY_REVIEW)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.weekly_review_notification_title))
+            .setContentText(context.getString(R.string.weekly_review_notification_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postWeeklyReview(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_WEEKLY_REVIEW,
+                buildWeeklyReviewNotification(context),
             )
             true
         }.getOrDefault(false)

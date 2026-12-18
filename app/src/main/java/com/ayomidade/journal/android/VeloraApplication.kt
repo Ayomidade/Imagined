@@ -9,13 +9,19 @@ class VeloraApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    @Volatile
+    var lastStartupDurationMs: Long = 0L
+        private set
+
     override fun onCreate() {
+        val startNs = System.nanoTime()
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
                     .detectDiskReads()
                     .detectDiskWrites()
                     .detectNetwork()
+                    .detectCustomSlowCalls()
                     .penaltyLog()
                     .build(),
             )
@@ -32,5 +38,6 @@ class VeloraApplication : Application() {
         container.applicationScope.launch {
             ReminderNotifications.ensureChannels(this@VeloraApplication)
         }
+        lastStartupDurationMs = (System.nanoTime() - startNs) / 1_000_000L
     }
 }

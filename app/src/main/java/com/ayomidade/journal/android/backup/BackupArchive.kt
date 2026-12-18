@@ -1,6 +1,8 @@
 package com.ayomidade.journal.android.backup
 
 import com.ayomidade.journal.android.data.local.JournalRepository
+import com.ayomidade.journal.android.letters.EntryKind
+import com.ayomidade.journal.android.letters.LetterConstants
 import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.AttachmentType
@@ -328,6 +330,18 @@ object BackupArchive {
             requireValidUuid(entry.uuid)
             if (!entryUuids.add(entry.uuid)) throw BackupException.CorruptFile()
             if (entry.mood !in 1..5) throw BackupException.CorruptFile()
+            if (!EntryKind.isValidStorage(entry.kind)) throw BackupException.CorruptFile()
+            if (entry.sealedUntil != null) {
+                try {
+                    CalendarDate.parse(entry.sealedUntil)
+                } catch (e: Exception) {
+                    throw BackupException.CorruptFile(e)
+                }
+            }
+            if (entry.moodNow != null && entry.moodNow !in 1..5) throw BackupException.CorruptFile()
+            if (entry.label != null && entry.label.length > LetterConstants.MAX_LABEL_LENGTH * 2) {
+                throw BackupException.CorruptFile()
+            }
             val date = try {
                 CalendarDate.parse(entry.entryDate)
             } catch (e: Exception) {
@@ -367,6 +381,12 @@ object BackupArchive {
                 throw BackupException.CorruptFile()
             }
             if (s.writingReminderDays != null && s.writingReminderDays.any { it !in 1..7 }) {
+                throw BackupException.CorruptFile()
+            }
+            if (s.letterNotificationHour != null && s.letterNotificationHour !in 0..23) {
+                throw BackupException.CorruptFile()
+            }
+            if (s.letterNotificationMinute != null && s.letterNotificationMinute !in 0..59) {
                 throw BackupException.CorruptFile()
             }
         }

@@ -88,7 +88,8 @@ import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
-import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
+import com.ayomidade.journal.android.ui.theme.journalPreviewBodyStyleFor
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -789,7 +790,7 @@ private fun CalendarEntryCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = entry.body,
-                    style = JournalPreviewBodyStyle,
+                    style = journalPreviewBodyStyleFor(LocalAppLanguage.current.usesSystemDiacriticFonts),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,

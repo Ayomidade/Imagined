@@ -14,6 +14,7 @@ import com.ayomidade.journal.android.data.local.SettingsRepository
 import com.ayomidade.journal.android.data.local.TemplateRepository
 import com.ayomidade.journal.android.export.ExportManager
 import com.ayomidade.journal.android.insights.InsightsRepository
+import com.ayomidade.journal.android.patterns.PatternsRepository
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaKeyManager
 import com.ayomidade.journal.android.media.MediaStore
@@ -86,8 +87,28 @@ class AppContainer(context: Context) {
     private val mediaStoreLazy = lazy { MediaStore(appContext, mediaKeyManager) }
     val mediaStore: MediaStore get() = mediaStoreLazy.value
 
-    private val mediaBitmapCacheLazy = lazy { MediaBitmapCache(mediaStore) }
+    @Volatile
+    private var liteModeActive: Boolean =
+        com.ayomidade.journal.android.perf.DevicePerformance.isLowRamDevice(appContext)
+
+    private val mediaBitmapCacheLazy = lazy {
+        val memClass = com.ayomidade.journal.android.perf.DevicePerformance.memoryClassMb(appContext)
+        MediaBitmapCache(
+            mediaStore = mediaStore,
+            maxCacheBytes = com.ayomidade.journal.android.perf.DevicePerformance
+                .computeThumbnailCacheBytes(memClass, liteModeActive),
+            memoryClassMb = memClass,
+            initialLiteMode = liteModeActive,
+        )
+    }
     val mediaBitmapCache: MediaBitmapCache get() = mediaBitmapCacheLazy.value
+
+    fun setLiteModeActive(enabled: Boolean) {
+        liteModeActive = enabled
+        if (mediaBitmapCacheLazy.isInitialized()) {
+            mediaBitmapCache.setLiteMode(enabled)
+        }
+    }
 
     private val voiceNotePlayerLazy = lazy { VoiceNotePlayer(appContext, mediaStore) }
     val voiceNotePlayer: VoiceNotePlayer get() = voiceNotePlayerLazy.value
@@ -112,6 +133,11 @@ class AppContainer(context: Context) {
     val insightsRepository: InsightsRepository by lazy {
         InsightsRepository(database = database)
     }
+
+    private val patternsRepositoryLazy = lazy {
+        PatternsRepository(database = database)
+    }
+    val patternsRepository: PatternsRepository get() = patternsRepositoryLazy.value
 
     val backupPassphraseStore: BackupPassphraseStore by lazy {
         BackupPassphraseStore(appContext)
@@ -145,6 +171,9 @@ class AppContainer(context: Context) {
                 val count = settingsRepository.incrementEntriesSinceLastAutoBackup()
                 val current = settingsRepository.settings.first()
                 automaticBackupScheduler.onNewEntryCreatedIfDue(current, count)
+            },
+            onLettersChanged = {
+                syncLetterMetadataAndAlarm()
             },
         )
     }
@@ -202,6 +231,15 @@ class AppContainer(context: Context) {
             writtenTodayDateIso = if (wroteToday) today.toIsoString() else null,
             cachedEntryCount = total,
         )
+        syncLetterMetadataAndAlarm()
+    }
+
+    suspend fun syncLetterMetadataAndAlarm() {
+        val openDates = journalRepository.getPendingLetterOpenDatesOnce().toSortedSet()
+        settingsRepository.updateLetterHighWaterMark(System.currentTimeMillis())
+        settingsRepository.updateCachedLetterOpenDates(openDates)
+        val updated = settingsRepository.settings.first()
+        reminderScheduler.rescheduleLetterAlarm(updated)
     }
 
     fun onUserInteraction() {
@@ -236,6 +274,9 @@ class AppContainer(context: Context) {
         }
         if (mediaKeyManagerLazy.isInitialized()) {
             mediaKeyManager.clearCachedKey()
+        }
+        if (patternsRepositoryLazy.isInitialized()) {
+            patternsRepository.clearCache()
         }
         if (privateVaultManagerLazy.isInitialized()) {
             privateVaultManager.lock()

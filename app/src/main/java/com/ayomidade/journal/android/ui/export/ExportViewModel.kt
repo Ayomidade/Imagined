@@ -45,7 +45,9 @@ data class ExportUiState(
     val reauthVerified: Boolean = false,
     val progress: ExportProgress? = null,
     val errorRes: Int? = null,
+    val errorArg: Int? = null,
     val completedCount: Int? = null,
+    val completedSkippedLetters: Int = 0,
     val wasCancelled: Boolean = false,
 ) {
     val isSingleEntryMode: Boolean get() = singleEntryId != null
@@ -226,7 +228,9 @@ class ExportViewModel(
                     it.copy(
                         progress = null,
                         completedCount = outcome.entryCount,
+                        completedSkippedLetters = outcome.skippedSealedLetters,
                         errorRes = null,
+                        errorArg = null,
                         wasCancelled = false,
                     )
                 }
@@ -238,10 +242,12 @@ class ExportViewModel(
                     )
                 }
             } catch (e: ExportException) {
+                val (resId, arg) = mapError(e)
                 _uiState.update {
                     it.copy(
                         progress = null,
-                        errorRes = mapError(e),
+                        errorRes = resId,
+                        errorArg = arg,
                     )
                 }
             } catch (_: Exception) {
@@ -263,7 +269,7 @@ class ExportViewModel(
     }
 
     fun dismissError() {
-        _uiState.update { it.copy(errorRes = null) }
+        _uiState.update { it.copy(errorRes = null, errorArg = null) }
     }
 
     fun consumeCancelled() {
@@ -271,11 +277,11 @@ class ExportViewModel(
     }
 
     fun consumeCompleted() {
-        _uiState.update { it.copy(completedCount = null) }
+        _uiState.update { it.copy(completedCount = null, completedSkippedLetters = 0) }
     }
 
     fun showError(messageRes: Int) {
-        _uiState.update { it.copy(errorRes = messageRes) }
+        _uiState.update { it.copy(errorRes = messageRes, errorArg = null) }
     }
 
     override fun onCleared() {
@@ -283,13 +289,23 @@ class ExportViewModel(
         super.onCleared()
     }
 
-    private fun mapError(error: ExportException): Int = when (error) {
-        is ExportException.AuthRequired -> R.string.export_error_auth
-        is ExportException.VaultLocked -> R.string.export_error_vault_locked
-        is ExportException.EmptySelection -> R.string.export_error_empty
-        is ExportException.InsufficientSpace -> R.string.export_error_space
-        is ExportException.Cancelled -> R.string.export_cancelled_snackbar
-        is ExportException.IoError -> R.string.export_error_io
+    private fun mapError(error: ExportException): Pair<Int, Int?> = when (error) {
+        is ExportException.AuthRequired -> R.string.export_error_auth to null
+        is ExportException.VaultLocked -> R.string.export_error_vault_locked to null
+        is ExportException.SealedLetter -> R.string.export_error_sealed_letter to null
+        is ExportException.EmptySelection -> if (error.skippedSealedLetters > 0) {
+            val res = if (error.skippedSealedLetters == 1) {
+                R.string.export_error_empty_skipped_letters
+            } else {
+                R.string.export_error_empty_skipped_letters_plural
+            }
+            res to error.skippedSealedLetters
+        } else {
+            R.string.export_error_empty to null
+        }
+        is ExportException.InsufficientSpace -> R.string.export_error_space to null
+        is ExportException.Cancelled -> R.string.export_cancelled_snackbar to null
+        is ExportException.IoError -> R.string.export_error_io to null
     }
 
     companion object {

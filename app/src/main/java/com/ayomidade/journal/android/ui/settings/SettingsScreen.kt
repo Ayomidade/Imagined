@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,7 +24,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
@@ -42,19 +46,27 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.BuildConfig
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.backup.BackupHealthSnapshot
+import com.ayomidade.journal.android.i18n.AppLanguage
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.model.WeekStart
@@ -76,6 +89,7 @@ import com.ayomidade.journal.android.security.BiometricAvailability
 import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
 import com.ayomidade.journal.android.ui.components.VeloraWordmark
 import com.ayomidade.journal.android.ui.reminders.formatReminderTime
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -118,6 +132,13 @@ fun SettingsScreen(
     onOpenBackupHealth: () -> Unit = {},
     onOpenAutoBackup: () -> Unit = {},
     onOpenPrivacyProof: () -> Unit = {},
+    onTogglePatternsEnabled: (Boolean) -> Unit = {},
+    onToggleWeeklyReviewEnabled: (Boolean) -> Unit = {},
+    onOpenWeeklyReview: () -> Unit = {},
+    onSelectAppLanguage: (com.ayomidade.journal.android.i18n.AppLanguage) -> Unit = {},
+    effectiveLiteMode: Boolean = false,
+    isLowRamDevice: Boolean = false,
+    onToggleLiteMode: (Boolean) -> Unit = {},
 ) {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val biometricEnabledControl = biometricAvailability == BiometricAvailability.AVAILABLE
@@ -126,6 +147,7 @@ fun SettingsScreen(
         BiometricAvailability.NONE_ENROLLED -> stringResource(R.string.settings_biometric_none_enrolled)
         BiometricAvailability.UNAVAILABLE -> stringResource(R.string.settings_biometric_unavailable)
     }
+    var showLanguageDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -245,6 +267,30 @@ fun SettingsScreen(
                         onCheckedChange = onToggleDynamicColor,
                         testTag = "settings_dynamic_color_switch",
                     )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Language,
+                        title = stringResource(R.string.settings_language_title),
+                        subtitle = languageDisplayLabel(settings.appLanguage),
+                        onClick = { showLanguageDialog = true },
+                        testTag = "settings_language_row",
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Speed,
+                        title = stringResource(R.string.settings_lite_mode_title),
+                        subtitle = stringResource(
+                            when {
+                                settings.liteModeOverride == null && isLowRamDevice ->
+                                    R.string.settings_lite_mode_subtitle_auto_on
+                                else -> R.string.settings_lite_mode_subtitle
+                            },
+                        ),
+                        checked = effectiveLiteMode,
+                        enabled = true,
+                        onCheckedChange = onToggleLiteMode,
+                        testTag = "settings_lite_mode_switch",
+                    )
                 }
             }
 
@@ -330,6 +376,34 @@ fun SettingsScreen(
                         onCheckedChange = onToggleShowStreaks,
                         testTag = "settings_show_streaks_switch",
                     )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Insights,
+                        title = stringResource(R.string.settings_patterns_title),
+                        subtitle = stringResource(R.string.settings_patterns_subtitle),
+                        checked = settings.patternsEnabled,
+                        enabled = true,
+                        onCheckedChange = onTogglePatternsEnabled,
+                        testTag = "settings_patterns_switch",
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.History,
+                        title = stringResource(R.string.settings_weekly_review_title),
+                        subtitle = stringResource(R.string.settings_weekly_review_subtitle),
+                        checked = settings.weeklyReviewEnabled,
+                        enabled = true,
+                        onCheckedChange = onToggleWeeklyReviewEnabled,
+                        testTag = "settings_weekly_review_switch",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.CalendarMonth,
+                        title = stringResource(R.string.settings_open_weekly_review_title),
+                        subtitle = stringResource(R.string.settings_open_weekly_review_subtitle),
+                        onClick = onOpenWeeklyReview,
+                        testTag = "settings_open_weekly_review_row",
+                    )
                 }
             }
 
@@ -413,6 +487,103 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            selected = settings.appLanguage,
+            onDismiss = { showLanguageDialog = false },
+            onSelect = { language ->
+                showLanguageDialog = false
+                onSelectAppLanguage(language)
+            },
+        )
+    }
+}
+
+@Composable
+private fun languageBaseLabel(language: AppLanguage): String = when (language) {
+    AppLanguage.SYSTEM -> stringResource(R.string.language_follow_phone)
+    AppLanguage.EN -> stringResource(R.string.language_english)
+    AppLanguage.PCM -> stringResource(R.string.language_pidgin)
+    AppLanguage.YO -> stringResource(R.string.language_yoruba)
+    AppLanguage.IG -> stringResource(R.string.language_igbo)
+    AppLanguage.HA -> stringResource(R.string.language_hausa)
+}
+
+@Composable
+private fun languageDisplayLabel(language: AppLanguage): String {
+    val base = languageBaseLabel(language)
+    return if (language.isBeta) {
+        stringResource(R.string.language_with_beta, base)
+    } else {
+        base
+    }
+}
+
+@Composable
+private fun LanguagePickerDialog(
+    selected: AppLanguage,
+    onDismiss: () -> Unit,
+    onSelect: (AppLanguage) -> Unit,
+) {
+    val languages = AppLanguage.entries
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
+        title = { Text(stringResource(R.string.settings_language_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                languages.forEach { lang ->
+                    val label = languageBaseLabel(lang)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.RadioButton) { onSelect(lang) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .testTag("language_option_${lang.storageValue}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = lang == selected,
+                            onClick = null,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (lang.isBeta) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.language_beta_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -555,50 +726,53 @@ private fun ThemePickerRow(
     )
     val highFontScale = LocalDensity.current.fontScale >= 1.45f
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.DarkMode,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = stringResource(R.string.settings_theme_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        if (highFontScale) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for ((mode, label) in options) {
-                    FilterChip(
-                        selected = mode == selected,
-                        onClick = { onSelect(mode) },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
-                    )
-                }
+        val useWrappedChips = highFontScale || maxWidth < 312.dp
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.DarkMode,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = stringResource(R.string.settings_theme_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
-        } else {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, (mode, label) ->
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                        onClick = { onSelect(mode) },
-                        selected = mode == selected,
-                        modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
-                    ) {
-                        Text(label, maxLines = 1)
+            Spacer(modifier = Modifier.height(12.dp))
+            if (useWrappedChips) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for ((mode, label) in options) {
+                        FilterChip(
+                            selected = mode == selected,
+                            onClick = { onSelect(mode) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
+                        )
+                    }
+                }
+            } else {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { index, (mode, label) ->
+                        SegmentedButton(
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                            onClick = { onSelect(mode) },
+                            selected = mode == selected,
+                            modifier = Modifier.testTag("settings_theme_${mode.storageValue}"),
+                        ) {
+                            Text(label, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -618,50 +792,53 @@ private fun WeekStartPickerRow(
     )
     val highFontScale = LocalDensity.current.fontScale >= 1.45f
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.CalendarMonth,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = stringResource(R.string.settings_week_start_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        if (highFontScale) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for ((weekStart, label) in options) {
-                    FilterChip(
-                        selected = weekStart == selected,
-                        onClick = { onSelect(weekStart) },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("settings_week_start_${weekStart.storageValue}"),
-                    )
-                }
+        val useWrappedChips = highFontScale || maxWidth < 292.dp
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = stringResource(R.string.settings_week_start_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
-        } else {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, (weekStart, label) ->
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                        onClick = { onSelect(weekStart) },
-                        selected = weekStart == selected,
-                        modifier = Modifier.testTag("settings_week_start_${weekStart.storageValue}"),
-                    ) {
-                        Text(label, maxLines = 1)
+            Spacer(modifier = Modifier.height(12.dp))
+            if (useWrappedChips) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for ((weekStart, label) in options) {
+                        FilterChip(
+                            selected = weekStart == selected,
+                            onClick = { onSelect(weekStart) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("settings_week_start_${weekStart.storageValue}"),
+                        )
+                    }
+                }
+            } else {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { index, (weekStart, label) ->
+                        SegmentedButton(
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                            onClick = { onSelect(weekStart) },
+                            selected = weekStart == selected,
+                            modifier = Modifier.testTag("settings_week_start_${weekStart.storageValue}"),
+                        ) {
+                            Text(label, maxLines = 1)
+                        }
                     }
                 }
             }

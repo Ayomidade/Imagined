@@ -284,7 +284,11 @@ class AutoBackupAndPassphraseTest {
         )
         var periodic = wm.getWorkInfosForUniqueWork(AutomaticBackupScheduler.UNIQUE_PERIODIC_WORK).get()
         assertEquals(1, periodic.size)
-        assertEquals(WorkInfo.State.ENQUEUED, periodic[0].state)
+        // Unconstrained periodic work may transition to RUNNING immediately under WorkManagerTestInitHelper.
+        assertTrue(
+            "Expected ENQUEUED or RUNNING, got ${periodic[0].state}",
+            periodic[0].state == WorkInfo.State.ENQUEUED || periodic[0].state == WorkInfo.State.RUNNING,
+        )
         assertEquals(NetworkType.NOT_REQUIRED, periodic[0].constraints.requiredNetworkType)
         assertFalse(periodic[0].constraints.requiresCharging())
         assertEquals(TimeUnit.DAYS.toMillis(1), periodic[0].periodicityInfo?.repeatIntervalMillis)

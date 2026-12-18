@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -90,6 +91,40 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  androidResources {
+    localeFilters += listOf("en", "pcm", "yo", "ig", "ha")
+  }
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
+  }
+  val enableAbiSplits = providers.gradleProperty("abiSplits").orNull == "true"
+  if (enableAbiSplits) {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("armeabi-v7a", "arm64-v8a")
+        isUniversalApk = true
+      }
+    }
+  }
+}
+
+val baseVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+val enableAbiSplits = providers.gradleProperty("abiSplits").orNull == "true"
+if (enableAbiSplits) {
+  val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2)
+  androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+      variant.outputs.forEach { output ->
+        val abiName = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+        val offset = abiCodes[abiName] ?: 0
+        output.versionCode.set(baseVersionCode * 10 + offset)
+      }
+    }
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -112,6 +147,7 @@ ksp {
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.appcompat)
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)

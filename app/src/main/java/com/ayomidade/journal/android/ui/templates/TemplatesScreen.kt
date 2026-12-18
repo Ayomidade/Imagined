@@ -55,7 +55,8 @@ import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.data.local.TemplateRepository
 import com.ayomidade.journal.android.model.JournalTemplate
 import com.ayomidade.journal.android.prompts.BuiltInTemplate
-import com.ayomidade.journal.android.prompts.BuiltInTemplates
+import com.ayomidade.journal.android.prompts.LocalPromptPacks
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
 import com.ayomidade.journal.android.ui.components.VeloraEmptyState
 import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
@@ -77,6 +78,10 @@ fun TemplatesScreen(
     var dialogState by remember { mutableStateOf<TemplateDialogState?>(null) }
     var deletingTemplate by remember { mutableStateOf<JournalTemplate?>(null) }
     var previewBuiltIn by remember { mutableStateOf<BuiltInTemplate?>(null) }
+    val activeLanguage = LocalAppLanguage.current
+    val builtInTemplates = remember(activeLanguage) {
+        LocalPromptPacks.builtInTemplatesFor(activeLanguage)
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -192,7 +197,7 @@ fun TemplatesScreen(
             }
 
             items(
-                items = BuiltInTemplates.ALL,
+                items = builtInTemplates,
                 key = { it.id },
             ) { builtIn ->
                 BuiltInTemplateCard(

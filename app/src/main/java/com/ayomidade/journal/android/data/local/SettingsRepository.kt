@@ -65,6 +65,25 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 cachedFolderBackupAt = prefs[KEY_CACHED_FOLDER_BACKUP_AT],
                 cachedCloudBackupAt = prefs[KEY_CACHED_CLOUD_BACKUP_AT],
                 cachedDestinationNeedsAttention = prefs[KEY_CACHED_DEST_NEEDS_ATTENTION] ?: false,
+                letterNotificationHour = (prefs[KEY_LETTER_NOTIFICATION_HOUR] ?: DEFAULT_LETTER_NOTIFICATION_HOUR)
+                    .coerceIn(0, 23),
+                letterNotificationMinute = (prefs[KEY_LETTER_NOTIFICATION_MINUTE] ?: DEFAULT_LETTER_NOTIFICATION_MINUTE)
+                    .coerceIn(0, 59),
+                letterHighWaterMarkUtcMillis = (prefs[KEY_LETTER_HIGH_WATER_MARK_UTC] ?: 0L).coerceAtLeast(0L),
+                cachedLetterOpenDates = decodeIsoDates(prefs[KEY_CACHED_LETTER_OPEN_DATES]),
+                lastLetterNotificationDateIso = prefs[KEY_LAST_LETTER_NOTIFICATION_DATE],
+                hasSeenLetterNotificationPrompt = prefs[KEY_SEEN_LETTER_NOTIF_PROMPT] ?: false,
+                patternsEnabled = prefs[KEY_PATTERNS_ENABLED] ?: true,
+                hiddenPatternTypes = decodePatternTypes(prefs[KEY_HIDDEN_PATTERN_TYPES]),
+                weeklyReviewEnabled = prefs[KEY_WEEKLY_REVIEW_ENABLED] ?: true,
+                weeklyReviewNotificationEnabled = prefs[KEY_WEEKLY_REVIEW_NOTIF_ENABLED] ?: false,
+                weeklyReviewNotificationHour = (prefs[KEY_WEEKLY_REVIEW_NOTIF_HOUR] ?: DEFAULT_WEEKLY_REVIEW_HOUR)
+                    .coerceIn(0, 23),
+                weeklyReviewNotificationMinute = (prefs[KEY_WEEKLY_REVIEW_NOTIF_MINUTE] ?: DEFAULT_WEEKLY_REVIEW_MINUTE)
+                    .coerceIn(0, 59),
+                lastWeeklyReviewNotificationDateIso = prefs[KEY_LAST_WEEKLY_REVIEW_NOTIF_DATE],
+                appLanguage = com.ayomidade.journal.android.i18n.AppLanguage.fromStorage(prefs[KEY_APP_LANGUAGE]),
+                liteModeOverride = prefs[KEY_LITE_MODE_OVERRIDE],
             )
         }
 
@@ -162,6 +181,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         writingReminderMinute: Int? = null,
         writingReminderDays: Set<Int>? = null,
         backupReminderEnabled: Boolean? = null,
+        letterNotificationHour: Int? = null,
+        letterNotificationMinute: Int? = null,
+        patternsEnabled: Boolean? = null,
+        hiddenPatternTypes: Set<com.ayomidade.journal.android.patterns.PatternType>? = null,
+        weeklyReviewEnabled: Boolean? = null,
+        weeklyReviewNotificationEnabled: Boolean? = null,
+        weeklyReviewNotificationHour: Int? = null,
+        weeklyReviewNotificationMinute: Int? = null,
     ) {
         dataStore.edit { prefs ->
             themeMode?.let { prefs[KEY_THEME_MODE] = it.storageValue }
@@ -175,6 +202,17 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             writingReminderMinute?.let { prefs[KEY_WRITING_REMINDER_MINUTE] = it.coerceIn(0, 59) }
             writingReminderDays?.let { prefs[KEY_WRITING_REMINDER_DAYS] = encodeDays(it) }
             backupReminderEnabled?.let { prefs[KEY_BACKUP_REMINDER_ENABLED] = it }
+            letterNotificationHour?.let { prefs[KEY_LETTER_NOTIFICATION_HOUR] = it.coerceIn(0, 23) }
+            letterNotificationMinute?.let { prefs[KEY_LETTER_NOTIFICATION_MINUTE] = it.coerceIn(0, 59) }
+            patternsEnabled?.let { prefs[KEY_PATTERNS_ENABLED] = it }
+            hiddenPatternTypes?.let {
+                val encoded = encodePatternTypes(it)
+                if (encoded.isEmpty()) prefs.remove(KEY_HIDDEN_PATTERN_TYPES) else prefs[KEY_HIDDEN_PATTERN_TYPES] = encoded
+            }
+            weeklyReviewEnabled?.let { prefs[KEY_WEEKLY_REVIEW_ENABLED] = it }
+            weeklyReviewNotificationEnabled?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_ENABLED] = it }
+            weeklyReviewNotificationHour?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_HOUR] = it.coerceIn(0, 23) }
+            weeklyReviewNotificationMinute?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_MINUTE] = it.coerceIn(0, 59) }
         }
     }
 
@@ -257,9 +295,109 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    suspend fun setLetterNotificationTime(hour: Int, minute: Int) {
+        dataStore.edit {
+            it[KEY_LETTER_NOTIFICATION_HOUR] = hour.coerceIn(0, 23)
+            it[KEY_LETTER_NOTIFICATION_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun updateLetterHighWaterMark(nowUtcMillis: Long) {
+        if (nowUtcMillis <= 0L) return
+        dataStore.edit {
+            val prev = (it[KEY_LETTER_HIGH_WATER_MARK_UTC] ?: 0L).coerceAtLeast(0L)
+            if (nowUtcMillis > prev) {
+                it[KEY_LETTER_HIGH_WATER_MARK_UTC] = nowUtcMillis
+            }
+        }
+    }
+
+    suspend fun updateCachedLetterOpenDates(datesIso: Set<String>) {
+        dataStore.edit {
+            val encoded = encodeIsoDates(datesIso)
+            if (encoded.isEmpty()) {
+                it.remove(KEY_CACHED_LETTER_OPEN_DATES)
+            } else {
+                it[KEY_CACHED_LETTER_OPEN_DATES] = encoded
+            }
+        }
+    }
+
+    suspend fun setLastLetterNotificationDate(dateIso: String?) {
+        dataStore.edit {
+            if (dateIso == null) {
+                it.remove(KEY_LAST_LETTER_NOTIFICATION_DATE)
+            } else {
+                it[KEY_LAST_LETTER_NOTIFICATION_DATE] = dateIso
+            }
+        }
+    }
+
+    suspend fun markLetterNotificationPromptSeen() {
+        dataStore.edit { it[KEY_SEEN_LETTER_NOTIF_PROMPT] = true }
+    }
+
+    suspend fun setPatternsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_PATTERNS_ENABLED] = enabled }
+    }
+
+    suspend fun setPatternTypeHidden(type: com.ayomidade.journal.android.patterns.PatternType, hidden: Boolean) {
+        dataStore.edit { prefs ->
+            val current = decodePatternTypes(prefs[KEY_HIDDEN_PATTERN_TYPES]).toMutableSet()
+            if (hidden) current.add(type) else current.remove(type)
+            val encoded = encodePatternTypes(current)
+            if (encoded.isEmpty()) prefs.remove(KEY_HIDDEN_PATTERN_TYPES) else prefs[KEY_HIDDEN_PATTERN_TYPES] = encoded
+        }
+    }
+
+    suspend fun setWeeklyReviewEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_WEEKLY_REVIEW_ENABLED] = enabled }
+    }
+
+    suspend fun setWeeklyReviewNotificationEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_WEEKLY_REVIEW_NOTIF_ENABLED] = enabled }
+    }
+
+    suspend fun setWeeklyReviewNotificationTime(hour: Int, minute: Int) {
+        dataStore.edit {
+            it[KEY_WEEKLY_REVIEW_NOTIF_HOUR] = hour.coerceIn(0, 23)
+            it[KEY_WEEKLY_REVIEW_NOTIF_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setLastWeeklyReviewNotificationDate(dateIso: String?) {
+        dataStore.edit {
+            if (dateIso == null) {
+                it.remove(KEY_LAST_WEEKLY_REVIEW_NOTIF_DATE)
+            } else {
+                it[KEY_LAST_WEEKLY_REVIEW_NOTIF_DATE] = dateIso
+            }
+        }
+    }
+
+    suspend fun setAppLanguage(language: com.ayomidade.journal.android.i18n.AppLanguage) {
+        dataStore.edit { it[KEY_APP_LANGUAGE] = language.storageValue }
+    }
+
+    suspend fun setLiteModeOverride(enabled: Boolean?) {
+        dataStore.edit {
+            if (enabled == null) {
+                it.remove(KEY_LITE_MODE_OVERRIDE)
+            } else {
+                it[KEY_LITE_MODE_OVERRIDE] = enabled
+            }
+        }
+    }
+
     companion object {
         const val DEFAULT_REMINDER_HOUR = 20
         const val DEFAULT_REMINDER_MINUTE = 0
+        const val DEFAULT_LETTER_NOTIFICATION_HOUR =
+            com.ayomidade.journal.android.letters.LetterConstants.DEFAULT_NOTIFICATION_HOUR
+        const val DEFAULT_LETTER_NOTIFICATION_MINUTE =
+            com.ayomidade.journal.android.letters.LetterConstants.DEFAULT_NOTIFICATION_MINUTE
+        const val DEFAULT_WEEKLY_REVIEW_HOUR = UserSettings.DEFAULT_WEEKLY_REVIEW_HOUR
+        const val DEFAULT_WEEKLY_REVIEW_MINUTE = UserSettings.DEFAULT_WEEKLY_REVIEW_MINUTE
 
         private val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         private val KEY_ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
@@ -295,6 +433,23 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_CACHED_CLOUD_BACKUP_AT = longPreferencesKey("cached_cloud_backup_at")
         private val KEY_CACHED_DEST_NEEDS_ATTENTION = booleanPreferencesKey("cached_dest_needs_attention")
 
+        private val KEY_LETTER_NOTIFICATION_HOUR = intPreferencesKey("letter_notification_hour")
+        private val KEY_LETTER_NOTIFICATION_MINUTE = intPreferencesKey("letter_notification_minute")
+        private val KEY_LETTER_HIGH_WATER_MARK_UTC = longPreferencesKey("letter_high_water_mark_utc")
+        private val KEY_CACHED_LETTER_OPEN_DATES = stringPreferencesKey("cached_letter_open_dates")
+        private val KEY_LAST_LETTER_NOTIFICATION_DATE = stringPreferencesKey("last_letter_notification_date")
+        private val KEY_SEEN_LETTER_NOTIF_PROMPT = booleanPreferencesKey("seen_letter_notif_prompt")
+
+        private val KEY_PATTERNS_ENABLED = booleanPreferencesKey("patterns_enabled")
+        private val KEY_HIDDEN_PATTERN_TYPES = stringPreferencesKey("hidden_pattern_types")
+        private val KEY_WEEKLY_REVIEW_ENABLED = booleanPreferencesKey("weekly_review_enabled")
+        private val KEY_WEEKLY_REVIEW_NOTIF_ENABLED = booleanPreferencesKey("weekly_review_notif_enabled")
+        private val KEY_WEEKLY_REVIEW_NOTIF_HOUR = intPreferencesKey("weekly_review_notif_hour")
+        private val KEY_WEEKLY_REVIEW_NOTIF_MINUTE = intPreferencesKey("weekly_review_notif_minute")
+        private val KEY_LAST_WEEKLY_REVIEW_NOTIF_DATE = stringPreferencesKey("last_weekly_review_notif_date")
+        private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
+        private val KEY_LITE_MODE_OVERRIDE = booleanPreferencesKey("lite_mode_override")
+
         fun encodeDays(days: Set<Int>): String =
             days.filter { it in 1..7 }.sorted().joinToString(",")
 
@@ -305,6 +460,29 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 .mapNotNull { it.trim().toIntOrNull() }
                 .filter { it in 1..7 }
                 .toSet()
+        }
+
+        fun encodePatternTypes(types: Set<com.ayomidade.journal.android.patterns.PatternType>): String =
+            types.map { it.storageKey }.sorted().joinToString(",")
+
+        fun decodePatternTypes(raw: String?): Set<com.ayomidade.journal.android.patterns.PatternType> {
+            if (raw.isNullOrBlank()) return emptySet()
+            return raw.split(",")
+                .mapNotNull { com.ayomidade.journal.android.patterns.PatternType.fromStorage(it) }
+                .toSet()
+        }
+
+        private val ISO_DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
+        fun encodeIsoDates(dates: Set<String>): String =
+            dates.filter { ISO_DATE_REGEX.matches(it) }.sorted().joinToString(",")
+
+        fun decodeIsoDates(raw: String?): Set<String> {
+            if (raw.isNullOrBlank()) return emptySet()
+            return raw.split(",")
+                .map { it.trim() }
+                .filter { ISO_DATE_REGEX.matches(it) }
+                .toSortedSet()
         }
     }
 }

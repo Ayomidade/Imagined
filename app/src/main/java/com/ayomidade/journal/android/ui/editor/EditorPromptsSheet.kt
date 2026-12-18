@@ -41,9 +41,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.model.JournalTemplate
-import com.ayomidade.journal.android.prompts.BuiltInTemplates
+import com.ayomidade.journal.android.prompts.LocalPromptPacks
+import com.ayomidade.journal.android.prompts.PromptTheme
 import com.ayomidade.journal.android.prompts.WritingPrompts
 import com.ayomidade.journal.android.ui.security.secureModalBottomSheetProperties
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,7 +53,10 @@ fun PromptPickerSheet(
     onUsePrompt: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var currentPrompt by remember { mutableStateOf(WritingPrompts.randomPrompt()) }
+    val activeLanguage = LocalAppLanguage.current
+    var currentPrompt by remember(activeLanguage) {
+        mutableStateOf(WritingPrompts.randomPrompt(language = activeLanguage))
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -83,8 +88,13 @@ fun PromptPickerSheet(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
+                    val themeLabel = if (currentPrompt.theme == PromptTheme.EVERYDAY_LIFE) {
+                        stringResource(R.string.prompt_theme_everyday_life)
+                    } else {
+                        currentPrompt.theme.label
+                    }
                     Text(
-                        text = currentPrompt.theme.label,
+                        text = themeLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -110,7 +120,12 @@ fun PromptPickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedButton(
-                    onClick = { currentPrompt = WritingPrompts.randomPrompt(excludeId = currentPrompt.id) },
+                    onClick = {
+                        currentPrompt = WritingPrompts.randomPrompt(
+                            excludeId = currentPrompt.id,
+                            language = activeLanguage,
+                        )
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -149,6 +164,10 @@ fun TemplatePickerSheet(
     onManageTemplates: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    val activeLanguage = LocalAppLanguage.current
+    val localizedBuiltIns = remember(activeLanguage) {
+        LocalPromptPacks.builtInTemplatesFor(activeLanguage)
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         properties = secureModalBottomSheetProperties(),
@@ -216,7 +235,7 @@ fun TemplatePickerSheet(
                         modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                     )
                 }
-                items(BuiltInTemplates.ALL, key = { it.id }) { template ->
+                items(localizedBuiltIns, key = { it.id }) { template ->
                     TemplateChoiceRow(
                         name = template.name,
                         preview = template.body,

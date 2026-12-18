@@ -35,6 +35,16 @@ class ReminderScheduler(context: Context) {
         } else {
             cancelBackupReminder()
         }
+        rescheduleLetterAlarm(settings = settings, now = now)
+        if (settings.weeklyReviewEnabled && settings.weeklyReviewNotificationEnabled) {
+            scheduleWeeklyReviewAlarm(
+                hour = settings.weeklyReviewNotificationHour,
+                minute = settings.weeklyReviewNotificationMinute,
+                now = now,
+            )
+        } else {
+            cancelWeeklyReviewAlarm()
+        }
         return nextWriting
     }
 
@@ -93,6 +103,91 @@ class ReminderScheduler(context: Context) {
             context = appContext,
             action = ReminderContract.ACTION_BACKUP_REMINDER,
             requestCode = ReminderContract.REQUEST_CODE_BACKUP_ALARM,
+            flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        alarmManager?.cancel(pi)
+        pi.cancel()
+    }
+
+    fun rescheduleLetterAlarm(
+        settings: UserSettings,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): ZonedDateTime? {
+        return scheduleLetterAlarm(
+            openDatesIso = settings.cachedLetterOpenDates,
+            lastNotifiedDateIso = settings.lastLetterNotificationDateIso,
+            hour = settings.letterNotificationHour,
+            minute = settings.letterNotificationMinute,
+            now = now,
+        )
+    }
+
+    fun scheduleLetterAlarm(
+        openDatesIso: Set<String>,
+        lastNotifiedDateIso: String?,
+        hour: Int,
+        minute: Int,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): ZonedDateTime? {
+        val next = ReminderScheduleCalculator.nextLetterAlarm(
+            now = now,
+            openDatesIso = openDatesIso,
+            lastNotifiedDateIso = lastNotifiedDateIso,
+            hour = hour,
+            minute = minute,
+        )
+        if (next == null) {
+            cancelLetterAlarm()
+            return null
+        }
+        val pi = buildAlarmPendingIntent(
+            context = appContext,
+            action = ReminderContract.ACTION_LETTER_READY,
+            requestCode = ReminderContract.REQUEST_CODE_LETTER_ALARM,
+        )
+        alarmManager?.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            next.toInstant().toEpochMilli(),
+            pi,
+        )
+        return next
+    }
+
+    fun cancelLetterAlarm() {
+        val pi = buildAlarmPendingIntent(
+            context = appContext,
+            action = ReminderContract.ACTION_LETTER_READY,
+            requestCode = ReminderContract.REQUEST_CODE_LETTER_ALARM,
+            flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        alarmManager?.cancel(pi)
+        pi.cancel()
+    }
+
+    fun scheduleWeeklyReviewAlarm(
+        hour: Int,
+        minute: Int,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): ZonedDateTime {
+        val next = ReminderScheduleCalculator.nextWeeklyReviewAlarm(now, hour, minute)
+        val pi = buildAlarmPendingIntent(
+            context = appContext,
+            action = ReminderContract.ACTION_WEEKLY_REVIEW,
+            requestCode = ReminderContract.REQUEST_CODE_WEEKLY_REVIEW_ALARM,
+        )
+        alarmManager?.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            next.toInstant().toEpochMilli(),
+            pi,
+        )
+        return next
+    }
+
+    fun cancelWeeklyReviewAlarm() {
+        val pi = buildAlarmPendingIntent(
+            context = appContext,
+            action = ReminderContract.ACTION_WEEKLY_REVIEW,
+            requestCode = ReminderContract.REQUEST_CODE_WEEKLY_REVIEW_ALARM,
             flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
         ) ?: return
         alarmManager?.cancel(pi)

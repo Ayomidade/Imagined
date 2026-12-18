@@ -138,7 +138,7 @@ jobs:
               -destalias upload
           fi
 
-      - name: Build signed release APK
+      - name: Build signed release APKs (universal and per-ABI)
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -147,22 +147,65 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew :app:assembleRelease \
+            -PabiSplits=true \
             -PversionCode="${GITHUB_RUN_NUMBER}" \
             -PversionName="${TAG_NAME#v}" \
             --stacktrace
 
-      - name: Verify release APK signature
+      - name: Verify release APK signatures, ABIs, and versionCodes
         run: |
           set -euo pipefail
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
-          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
-          if [ -z "${APKSIGNER}" ] || [ -z "${APK}" ]; then
-            echo "Could not locate apksigner or built release APK." >&2
+          AAPT2=$(find "${ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)
+          if [ -z "${APKSIGNER}" ] || [ -z "${AAPT2}" ]; then
+            echo "Could not locate apksigner or aapt2 in Android SDK build-tools." >&2
             exit 1
           fi
-          "${APKSIGNER}" verify --print-certs "${APK}"
+          mapfile -t APKS < <(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | sort)
+          if [ "${#APKS[@]}" -lt 3 ]; then
+            echo "Expected at least 3 release APKs (universal, armeabi-v7a, arm64-v8a), found ${#APKS[@]}." >&2
+            exit 1
+          fi
+          declare -A SEEN_CODES=()
+          HAS_UNIVERSAL=0
+          HAS_ARM32=0
+          HAS_ARM64=0
+          for APK in "${APKS[@]}"; do
+            echo "Verifying ${APK}"
+            "${APKSIGNER}" verify --print-certs "${APK}"
+            VCODE=$("${AAPT2}" dump badging "${APK}" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+            if [ -z "${VCODE}" ]; then
+              echo "Missing versionCode in ${APK}" >&2
+              exit 1
+            fi
+            if [ -n "${SEEN_CODES[${VCODE}]:-}" ]; then
+              echo "Duplicate versionCode ${VCODE} between ${SEEN_CODES[${VCODE}]} and ${APK}" >&2
+              exit 1
+            fi
+            SEEN_CODES["${VCODE}"]="${APK}"
+            LIBS=$(unzip -Z1 "${APK}")
+            case "$(basename "${APK}")" in
+              *universal*)
+                HAS_UNIVERSAL=1
+                echo "${LIBS}" | grep -qx 'lib/armeabi-v7a/libsqlcipher.so'
+                echo "${LIBS}" | grep -qx 'lib/arm64-v8a/libsqlcipher.so'
+                ;;
+              *armeabi-v7a*)
+                HAS_ARM32=1
+                echo "${LIBS}" | grep -qx 'lib/armeabi-v7a/libsqlcipher.so'
+                ;;
+              *arm64-v8a*)
+                HAS_ARM64=1
+                echo "${LIBS}" | grep -qx 'lib/arm64-v8a/libsqlcipher.so'
+                ;;
+            esac
+          done
+          if [ "${HAS_UNIVERSAL}" -ne 1 ] || [ "${HAS_ARM32}" -ne 1 ] || [ "${HAS_ARM64}" -ne 1 ]; then
+            echo "Missing expected universal, armeabi-v7a, or arm64-v8a release APK." >&2
+            exit 1
+          fi
 
-      - name: Upload signed release APK
+      - name: Upload signed release APKs
         uses: actions/upload-artifact@v4
         with:
           name: release-apk-${{ github.ref_name }}

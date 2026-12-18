@@ -89,8 +89,9 @@ data class CalendarDate(
     }
 
     private fun formatWithPattern(pattern: String, locale: Locale): String {
+        val safeLocale = safeFormattingLocale(locale)
         val utc = TimeZone.getTimeZone("UTC")
-        val formatter = SimpleDateFormat(pattern, locale).apply {
+        val formatter = SimpleDateFormat(pattern, safeLocale).apply {
             timeZone = utc
         }
         return formatter.format(toUtcStartOfDayMillis())
@@ -172,7 +173,7 @@ data class JournalYearMonth(
 
     fun formatMonthYear(locale: Locale = Locale.getDefault()): String {
         val utc = TimeZone.getTimeZone("UTC")
-        val formatter = SimpleDateFormat("MMMM yyyy", locale).apply {
+        val formatter = SimpleDateFormat("MMMM yyyy", safeFormattingLocale(locale)).apply {
             timeZone = utc
         }
         return formatter.format(firstDay().toUtcStartOfDayMillis())
@@ -180,7 +181,7 @@ data class JournalYearMonth(
 
     fun formatShortMonth(locale: Locale = Locale.getDefault()): String {
         val utc = TimeZone.getTimeZone("UTC")
-        val formatter = SimpleDateFormat("MMM", locale).apply {
+        val formatter = SimpleDateFormat("MMM", safeFormattingLocale(locale)).apply {
             timeZone = utc
         }
         return formatter.format(firstDay().toUtcStartOfDayMillis())
@@ -219,24 +220,31 @@ data class JournalYearMonth(
     }
 }
 
+internal fun safeFormattingLocale(locale: Locale): Locale =
+    if (locale.language.equals("pcm", ignoreCase = true)) {
+        Locale.forLanguageTag("en-NG")
+    } else {
+        locale
+    }
+
 fun formatTimeOfDay(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
-    val formatter = SimpleDateFormat("h:mm a", locale)
+    val formatter = SimpleDateFormat("h:mm a", safeFormattingLocale(locale))
     return formatter.format(epochMillis)
 }
 
 fun formatRelativeDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
-    val formatter = SimpleDateFormat("MMM d, h:mm a", locale)
+    val formatter = SimpleDateFormat("MMM d, h:mm a", safeFormattingLocale(locale))
     return formatter.format(epochMillis)
 }
 
 fun formatBackupDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
-    val formatter = SimpleDateFormat("MMM d, yyyy, h:mm a", locale)
+    val formatter = SimpleDateFormat("MMM d, yyyy, h:mm a", safeFormattingLocale(locale))
     return formatter.format(epochMillis)
 }
 
 fun CalendarDate.formatMedium(locale: Locale = Locale.getDefault()): String {
     val utc = TimeZone.getTimeZone("UTC")
-    val formatter = SimpleDateFormat("MMM d, yyyy", locale).apply {
+    val formatter = SimpleDateFormat("MMM d, yyyy", safeFormattingLocale(locale)).apply {
         timeZone = utc
     }
     return formatter.format(toUtcStartOfDayMillis())

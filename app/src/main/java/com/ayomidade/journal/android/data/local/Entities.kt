@@ -22,6 +22,7 @@ import java.util.UUID
         Index(value = ["entryDate", "createdAt", "id"]),
         Index(value = ["pinnedAt"]),
         Index(value = ["hidden"]),
+        Index(value = ["kind", "openedAt", "sealedUntil"]),
     ],
 )
 data class EntryEntity(
@@ -41,6 +42,22 @@ data class EntryEntity(
     /** True when the entry is stored inside the private vault. */
     @ColumnInfo(defaultValue = "0")
     val hidden: Boolean = false,
+    /** "ENTRY" for normal entries or "LETTER" for letters to future you. */
+    @ColumnInfo(defaultValue = "'ENTRY'")
+    val kind: String = "ENTRY",
+    /** ISO yyyy-MM-dd date on which a sealed letter becomes ready to open; null for normal entries. */
+    val sealedUntil: String? = null,
+    /** UTC epoch milliseconds when a letter was sealed; null for normal entries. */
+    val sealedAt: Long? = null,
+    /** UTC epoch milliseconds when a letter was opened; null while sealed or ready. */
+    val openedAt: Long? = null,
+    /** True when a letter was opened before its sealedUntil date. */
+    @ColumnInfo(defaultValue = "0")
+    val openedEarly: Boolean = false,
+    /** Optional short label that stays visible while a letter is sealed. */
+    val label: String? = null,
+    /** Optional mood (1..5) recorded when a letter is opened. */
+    val moodNow: Int? = null,
 )
 
 @Entity(

@@ -8,8 +8,8 @@ import com.ayomidade.journal.android.model.EntryVisibilityFilter
 import com.ayomidade.journal.android.model.SearchCursor
 import com.ayomidade.journal.android.model.SearchFilters
 import com.ayomidade.journal.android.model.SearchSort
+import com.ayomidade.journal.android.i18n.TextNormalizer
 import com.ayomidade.journal.android.model.TagMatchMode
-import java.util.Locale
 
 internal data class BuiltSearchQueries(
     val pageQuery: SupportSQLiteQuery,
@@ -29,6 +29,7 @@ internal object SearchQueryBuilder {
         cursor: SearchCursor?,
         limitPlusOne: Int,
         visibility: EntryVisibilityFilter = EntryVisibilityFilter.VISIBLE_ONLY,
+        includeUnopenedLetters: Boolean = false,
     ): BuiltSearchQueries {
         val fromClause = StringBuilder("FROM entries e")
         val whereParts = mutableListOf<String>()
@@ -39,6 +40,9 @@ internal object SearchQueryBuilder {
             EntryVisibilityFilter.HIDDEN_ONLY -> whereParts.add("e.hidden = 1")
             EntryVisibilityFilter.ALL -> Unit
         }
+        if (!includeUnopenedLetters) {
+            whereParts.add("(e.kind != 'LETTER' OR e.openedAt IS NOT NULL)")
+        }
 
         if (ftsQuery != null) {
             fromClause.append(" INNER JOIN entries_fts ON e.id = entries_fts.rowid")
@@ -47,7 +51,7 @@ internal object SearchQueryBuilder {
         }
 
         val normalizedTags = filters.normalizedTags
-            .map { it.trim().lowercase(Locale.ROOT) }
+            .map { TextNormalizer.normalizeTagKey(it) }
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import com.ayomidade.journal.android.data.local.JournalDatabase
 import com.ayomidade.journal.android.data.local.SearchQueryBuilder
+import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.AttachmentType
 import com.ayomidade.journal.android.model.CalendarDate
@@ -116,7 +117,7 @@ class ExportManager(
         checkActive()
 
         val plan = buildPlan(request, checkActive)
-        if (plan.totalEntries == 0) throw ExportException.EmptySelection()
+        if (plan.totalEntries == 0) throw ExportException.EmptySelection(plan.skippedSealedLetters)
 
         val estimatedBytes = plan.totalEntries.toLong() * 2_048L +
             plan.totalAttachmentBytes +
@@ -131,7 +132,7 @@ class ExportManager(
 
         return try {
             openOutput().use { out ->
-                when (request.format) {
+                val outcome = when (request.format) {
                     ExportFormat.MARKDOWN -> MarkdownExporter.writeZip(
                         output = out,
                         totalEntries = plan.totalEntries,
@@ -154,6 +155,7 @@ class ExportManager(
                         checkCancelled = checkActive,
                     )
                 }
+                outcome.copy(skippedSealedLetters = plan.skippedSealedLetters)
             }
         } catch (e: CancellationException) {
             throw e
@@ -169,6 +171,7 @@ class ExportManager(
         val totalAttachmentBytes: Long,
         val earliestDate: String?,
         val latestDate: String?,
+        val skippedSealedLetters: Int,
         val forEachEntry: suspend (suspend (ExportEntryBundle) -> Unit) -> Unit,
     )
 
@@ -179,7 +182,10 @@ class ExportManager(
         val scope = request.scope
         if (scope is ExportScope.SingleEntry) {
             val row = entryDao.getByIdWithTags(scope.entryId)
-                ?: return ExportPlan(0, 0L, null, null) {}
+                ?: return ExportPlan(0, 0L, null, null, 0) {}
+            if (LetterStatusEvaluator.isUnopenedLetter(row.entry.kind, row.entry.openedAt)) {
+                throw ExportException.SealedLetter()
+            }
             if (row.entry.hidden) {
                 if (!isVaultUnlocked() || !request.includeHidden) {
                     throw ExportException.VaultLocked()
@@ -200,6 +206,7 @@ class ExportManager(
                 totalAttachmentBytes = attachments.sumOf { it.byteSize },
                 earliestDate = row.entry.entryDate,
                 latestDate = row.entry.entryDate,
+                skippedSealedLetters = 0,
                 forEachEntry = { consumer ->
                     checkActive()
                     consumer(bundle)
@@ -297,11 +304,22 @@ class ExportManager(
             }
         }
 
+        val skippedSealed = when (scope) {
+            ExportScope.All -> entryDao.countUnopenedLetters()
+            is ExportScope.DateRange -> entryDao.countUnopenedLettersInDateRange(
+                startDate = scope.startDate.toIsoString(),
+                endDate = scope.endDate.toIsoString(),
+            )
+            is ExportScope.Tag -> entryDao.countUnopenedLettersForTag(scope.normalizedName)
+            is ExportScope.SingleEntry -> 0
+        }
+
         return ExportPlan(
             totalEntries = totalEntries,
             totalAttachmentBytes = totalAttBytes,
             earliestDate = earliest,
             latestDate = latest,
+            skippedSealedLetters = skippedSealed,
             forEachEntry = iterator,
         )
     }

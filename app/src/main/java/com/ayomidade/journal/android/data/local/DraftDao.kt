@@ -12,7 +12,8 @@ interface DraftDao {
         """
         SELECT d.* FROM drafts d
         LEFT JOIN entries e ON e.id = d.entryId
-        WHERE d.`key` != -1 AND (d.entryId IS NULL OR e.hidden = 0)
+        WHERE d.`key` NOT IN (-1, -2)
+          AND (d.entryId IS NULL OR (e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)))
         ORDER BY d.updatedAt DESC
         LIMIT 1
         """,

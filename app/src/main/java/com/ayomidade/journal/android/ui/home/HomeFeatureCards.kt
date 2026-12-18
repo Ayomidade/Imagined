@@ -24,10 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MailLock
+import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,12 +57,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.data.local.JournalRepository
+import com.ayomidade.journal.android.i18n.LanguageManager
 import com.ayomidade.journal.android.insights.OnThisDayMatcher
+import com.ayomidade.journal.android.letters.LetterSummaryCounts
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.model.TimelineInsightsPreview
 import com.ayomidade.journal.android.model.formatMedium
+import com.ayomidade.journal.android.prompts.PromptTheme
 import com.ayomidade.journal.android.prompts.WritingPrompt
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 
@@ -257,8 +265,13 @@ fun PromptOfTheDayCard(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                 ) {
+                    val themeLabel = if (prompt.theme == PromptTheme.EVERYDAY_LIFE) {
+                        stringResource(R.string.prompt_theme_everyday_life)
+                    } else {
+                        prompt.theme.label
+                    }
                     Text(
-                        text = prompt.theme.label,
+                        text = themeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -390,6 +403,227 @@ private fun MetricSnippet(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+fun LettersToFutureCard(
+    counts: LetterSummaryCounts,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasReady = counts.readyCount > 0
+    val subtitle = when {
+        hasReady && counts.readyCount == 1 -> stringResource(R.string.letters_card_subtitle_ready)
+        hasReady -> stringResource(R.string.letters_card_subtitle_ready_plural, counts.readyCount)
+        counts.sealedCount > 0 -> if (counts.sealedCount == 1) {
+            stringResource(R.string.letters_card_subtitle_sealed_one)
+        } else {
+            stringResource(R.string.letters_card_subtitle_sealed_plural, counts.sealedCount)
+        }
+        counts.openedCount > 0 -> if (counts.openedCount == 1) {
+            stringResource(R.string.letters_card_subtitle_opened_one)
+        } else {
+            stringResource(R.string.letters_card_subtitle_opened_plural, counts.openedCount)
+        }
+        else -> stringResource(R.string.letters_card_subtitle_empty)
+    }
+    val cd = stringResource(R.string.letters_card_cd)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .semantics(mergeDescendants = true) { contentDescription = cd }
+            .testTag("home_letters_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = if (hasReady) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasReady) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = if (hasReady) Icons.Rounded.MarkEmailUnread else Icons.Rounded.MailLock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.letters_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasReady) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun PatternsHomeCard(
+    report: com.ayomidade.journal.android.patterns.PatternsReport,
+    hiddenTypes: Set<com.ayomidade.journal.android.patterns.PatternType>,
+    onOpenPatterns: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeLanguage = LocalAppLanguage.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val locale = remember(activeLanguage, context) {
+        LanguageManager.resolveFormattingLocale(activeLanguage, context)
+    }
+    val summary = when {
+        com.ayomidade.journal.android.patterns.PatternType.TAGS !in hiddenTypes && report.tagLifts.isNotEmpty() ->
+            stringResource(R.string.home_patterns_card_tag_summary, report.tagLifts.first().tagName)
+        com.ayomidade.journal.android.patterns.PatternType.WEEKDAYS !in hiddenTypes &&
+            report.weekdays != null && !report.weekdays.isEven -> {
+            val dayName = java.time.DayOfWeek.of(report.weekdays.lightest.dayOfWeekIso)
+                .getDisplayName(java.time.format.TextStyle.FULL, locale)
+            stringResource(R.string.home_patterns_card_weekday_summary, dayName)
+        }
+        else -> stringResource(R.string.home_patterns_card_default_summary, report.ratedEntryCount)
+    }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .testTag("home_patterns_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        onClick = onOpenPatterns,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_patterns_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.home_patterns_card_cta),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun WeeklyReviewHomeCard(
+    week: com.ayomidade.journal.android.patterns.WeeklyReviewData,
+    onOpenWeeklyReview: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .testTag("home_weekly_review_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        onClick = onOpenWeeklyReview,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_weekly_review_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (week.isEmpty) {
+                        stringResource(R.string.home_weekly_review_empty)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.home_weekly_review_days,
+                            week.daysWritten,
+                            week.daysWritten,
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.home_weekly_review_cta),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

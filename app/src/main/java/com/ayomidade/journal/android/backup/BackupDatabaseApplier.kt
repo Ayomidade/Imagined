@@ -11,6 +11,8 @@ import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.TagEntity
 import com.ayomidade.journal.android.data.local.TemplateDao
 import com.ayomidade.journal.android.data.local.TemplateEntity
+import com.ayomidade.journal.android.i18n.TextNormalizer
+import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.model.AttachmentState
 import java.util.Locale
 
@@ -37,20 +39,29 @@ internal class BackupDatabaseApplier(
         templateDao.deleteAll()
 
         val tagIdByUuid = HashMap<String, Long>(data.tags.size * 2)
+        val tagIdByNormalized = HashMap<String, Long>(data.tags.size * 2)
         if (data.tags.isNotEmpty()) {
-            val tagEntities = data.tags.map { tag ->
+            for (tag in data.tags) {
                 val cleanName = JournalRepository.normalizeSingleTag(tag.name)!!
-                TagEntity(
-                    uuid = tag.uuid,
-                    name = cleanName,
-                    normalizedName = cleanName.lowercase(Locale.ROOT),
-                )
-            }
-            tagEntities.chunked(BATCH_SIZE).forEachIndexed { batchIndex, batch ->
-                val ids = entryDao.insertTags(batch)
-                val base = batchIndex * BATCH_SIZE
-                ids.forEachIndexed { i, id ->
-                    tagIdByUuid[data.tags[base + i].uuid] = id
+                val normalized = TextNormalizer.normalizeTagKey(cleanName)
+                val existingId = tagIdByNormalized[normalized]
+                if (existingId != null) {
+                    tagIdByUuid[tag.uuid] = existingId
+                } else {
+                    val insertedId = entryDao.insertTag(
+                        TagEntity(
+                            uuid = tag.uuid,
+                            name = cleanName,
+                            normalizedName = normalized,
+                        ),
+                    )
+                    val resolvedId = if (insertedId != -1L) {
+                        insertedId
+                    } else {
+                        entryDao.findTagByNormalizedName(normalized)!!.id
+                    }
+                    tagIdByNormalized[normalized] = resolvedId
+                    tagIdByUuid[tag.uuid] = resolvedId
                 }
             }
         }
@@ -58,6 +69,7 @@ internal class BackupDatabaseApplier(
         val entryIdByUuid = HashMap<String, Long>(data.entries.size * 2)
         if (data.entries.isNotEmpty()) {
             val entryEntities = data.entries.map { entry ->
+                val isUnopened = LetterStatusEvaluator.isUnopenedLetter(entry.kind, entry.openedAt)
                 EntryEntity(
                     uuid = entry.uuid,
                     title = entry.title,
@@ -66,8 +78,15 @@ internal class BackupDatabaseApplier(
                     entryDate = entry.entryDate,
                     createdAt = entry.createdAt,
                     updatedAt = entry.updatedAt,
-                    pinnedAt = if (entry.hidden) null else entry.pinnedAt,
-                    hidden = entry.hidden,
+                    pinnedAt = if (entry.hidden || isUnopened) null else entry.pinnedAt,
+                    hidden = if (isUnopened) false else entry.hidden,
+                    kind = entry.kind,
+                    sealedUntil = entry.sealedUntil,
+                    sealedAt = entry.sealedAt,
+                    openedAt = entry.openedAt,
+                    openedEarly = entry.openedEarly,
+                    label = entry.label,
+                    moodNow = entry.moodNow,
                 )
             }
             entryEntities.chunked(BATCH_SIZE).forEachIndexed { batchIndex, batch ->
@@ -111,7 +130,7 @@ internal class BackupDatabaseApplier(
             updatedCount = 0,
             unchangedCount = 0,
             totalEntries = data.entries.size,
-            totalTags = data.tags.size,
+            totalTags = tagIdByNormalized.size,
             restoredAttachments = attachments.size,
         )
     }
@@ -145,7 +164,7 @@ internal class BackupDatabaseApplier(
 
         for (backupTag in data.tags) {
             val cleanName = JournalRepository.normalizeSingleTag(backupTag.name)!!
-            val normalized = cleanName.lowercase(Locale.ROOT)
+            val normalized = TextNormalizer.normalizeTagKey(cleanName)
             val matchedByUuidId = tagIdByUuid[backupTag.uuid]
             val resolvedId = if (matchedByUuidId != null) {
                 val localTag = existingTagById[matchedByUuidId]
@@ -211,6 +230,7 @@ internal class BackupDatabaseApplier(
             val existing = existingEntries[backupEntry.uuid]
             val linkedTagUuids = tagUuidsByEntryUuid[backupEntry.uuid].orEmpty()
             if (existing == null) {
+                val isUnopened = LetterStatusEvaluator.isUnopenedLetter(backupEntry.kind, backupEntry.openedAt)
                 val newId = entryDao.insertEntry(
                     EntryEntity(
                         uuid = backupEntry.uuid,
@@ -220,8 +240,15 @@ internal class BackupDatabaseApplier(
                         entryDate = backupEntry.entryDate,
                         createdAt = backupEntry.createdAt,
                         updatedAt = backupEntry.updatedAt,
-                        pinnedAt = if (backupEntry.hidden) null else backupEntry.pinnedAt,
-                        hidden = backupEntry.hidden,
+                        pinnedAt = if (backupEntry.hidden || isUnopened) null else backupEntry.pinnedAt,
+                        hidden = if (isUnopened) false else backupEntry.hidden,
+                        kind = backupEntry.kind,
+                        sealedUntil = backupEntry.sealedUntil,
+                        sealedAt = backupEntry.sealedAt,
+                        openedAt = backupEntry.openedAt,
+                        openedEarly = backupEntry.openedEarly,
+                        label = backupEntry.label,
+                        moodNow = backupEntry.moodNow,
                     ),
                 )
                 entryIdByUuid[backupEntry.uuid] = newId
@@ -229,27 +256,48 @@ internal class BackupDatabaseApplier(
                     newCrossRefs.add(EntryTagCrossRef(newId, tagIdByUuid.getValue(tagUuid)))
                 }
                 added++
-            } else if (backupEntry.updatedAt > existing.updatedAt) {
-                // Uses @Update so attachment rows linked to this entry are never cascaded.
-                entryDao.updateEntry(
-                    existing.copy(
-                        title = backupEntry.title,
-                        body = backupEntry.body,
-                        mood = backupEntry.mood,
-                        entryDate = backupEntry.entryDate,
-                        createdAt = backupEntry.createdAt,
-                        updatedAt = backupEntry.updatedAt,
-                        pinnedAt = if (backupEntry.hidden) null else backupEntry.pinnedAt,
-                        hidden = backupEntry.hidden,
-                    ),
-                )
-                entryDao.clearTagsForEntry(existing.id)
-                for (tagUuid in linkedTagUuids) {
-                    newCrossRefs.add(EntryTagCrossRef(existing.id, tagIdByUuid.getValue(tagUuid)))
-                }
-                updated++
             } else {
-                unchanged++
+                val backupOpenedBeatsLocalSealed =
+                    backupEntry.kind == "LETTER" && existing.kind == "LETTER" &&
+                        backupEntry.openedAt != null && existing.openedAt == null
+                val localOpenedBlocksBackupSealed =
+                    backupEntry.kind == "LETTER" && existing.kind == "LETTER" &&
+                        existing.openedAt != null && backupEntry.openedAt == null
+                val shouldApply = when {
+                    backupOpenedBeatsLocalSealed -> true
+                    localOpenedBlocksBackupSealed -> false
+                    else -> backupEntry.updatedAt > existing.updatedAt
+                }
+                if (shouldApply) {
+                    val isUnopened = LetterStatusEvaluator.isUnopenedLetter(backupEntry.kind, backupEntry.openedAt)
+                    // Uses @Update so attachment rows linked to this entry are never cascaded.
+                    entryDao.updateEntry(
+                        existing.copy(
+                            title = backupEntry.title,
+                            body = backupEntry.body,
+                            mood = backupEntry.mood,
+                            entryDate = backupEntry.entryDate,
+                            createdAt = backupEntry.createdAt,
+                            updatedAt = maxOf(existing.updatedAt, backupEntry.updatedAt),
+                            pinnedAt = if (backupEntry.hidden || isUnopened) null else backupEntry.pinnedAt,
+                            hidden = if (isUnopened) false else backupEntry.hidden,
+                            kind = backupEntry.kind,
+                            sealedUntil = backupEntry.sealedUntil,
+                            sealedAt = backupEntry.sealedAt,
+                            openedAt = backupEntry.openedAt,
+                            openedEarly = backupEntry.openedEarly,
+                            label = backupEntry.label,
+                            moodNow = backupEntry.moodNow,
+                        ),
+                    )
+                    entryDao.clearTagsForEntry(existing.id)
+                    for (tagUuid in linkedTagUuids) {
+                        newCrossRefs.add(EntryTagCrossRef(existing.id, tagIdByUuid.getValue(tagUuid)))
+                    }
+                    updated++
+                } else {
+                    unchanged++
+                }
             }
             if (newCrossRefs.size >= BATCH_SIZE) {
                 entryDao.insertCrossRefs(newCrossRefs)
@@ -314,6 +362,7 @@ internal class BackupDatabaseApplier(
     suspend fun rebuildAndVerifyFts() {
         entryDao.clearAllFts()
         val entries = entryDao.getAllEntriesOnce()
+            .filterNot { LetterStatusEvaluator.isUnopenedLetter(it.kind, it.openedAt) }
         val tagNameById = entryDao.getAllTagsOnce().associate { it.id to it.name }
         val tagNamesByEntryId = HashMap<Long, MutableList<String>>(entries.size)
         for (ref in entryDao.getAllCrossRefsOnce()) {
@@ -321,11 +370,12 @@ internal class BackupDatabaseApplier(
             tagNamesByEntryId.getOrPut(ref.entryId) { mutableListOf() }.add(name)
         }
         val ftsRows = entries.map { entry ->
+            val joinedTags = tagNamesByEntryId[entry.id].orEmpty().joinToString(separator = " ")
             EntryFtsEntity(
                 rowId = entry.id,
-                title = entry.title,
-                body = entry.body,
-                tags = tagNamesByEntryId[entry.id].orEmpty().joinToString(separator = " "),
+                title = TextNormalizer.normalizeForSearchIndex(entry.title),
+                body = TextNormalizer.normalizeForSearchIndex(entry.body),
+                tags = TextNormalizer.normalizeForSearchIndex(joinedTags),
             )
         }
         ftsRows.chunked(BATCH_SIZE).forEach { batch ->

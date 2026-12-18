@@ -12,13 +12,19 @@ import kotlinx.coroutines.flow.Flow
 interface EntryDao {
 
     @Transaction
-    @Query("SELECT * FROM entries WHERE hidden = 0 ORDER BY entryDate DESC, createdAt DESC, id DESC")
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+        ORDER BY entryDate DESC, createdAt DESC, id DESC
+        """,
+    )
     fun observeAllWithTags(): Flow<List<EntryWithTags>>
 
-    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0")
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)")
     fun observeEntryCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0")
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)")
     suspend fun countEntries(): Int
 
     /** Unfiltered total entry count for encrypted backup size estimates and restore results. */
@@ -59,18 +65,18 @@ interface EntryDao {
     @Query("DELETE FROM entries")
     suspend fun deleteAllEntries()
 
-    // Tags (hide tags attached exclusively to hidden entries; preserve zero-entry tags)
+    // Tags (hide tags attached exclusively to hidden entries or unopened letters; preserve zero-entry tags)
     @Query(
         """
         SELECT t.* FROM tags t
         WHERE NOT EXISTS (
             SELECT 1 FROM entry_tags et2
             INNER JOIN entries e2 ON e2.id = et2.entryId
-            WHERE et2.tagId = t.id AND e2.hidden = 1
+            WHERE et2.tagId = t.id AND (e2.hidden = 1 OR (e2.kind = 'LETTER' AND e2.openedAt IS NULL))
         ) OR EXISTS (
             SELECT 1 FROM entry_tags et3
             INNER JOIN entries e3 ON e3.id = et3.entryId
-            WHERE et3.tagId = t.id AND e3.hidden = 0
+            WHERE et3.tagId = t.id AND e3.hidden = 0 AND (e3.kind != 'LETTER' OR e3.openedAt IS NOT NULL)
         )
         ORDER BY t.normalizedName ASC
         """,
@@ -128,7 +134,9 @@ interface EntryDao {
         """
         SELECT entries.* FROM entries
         INNER JOIN entries_fts ON entries.id = entries_fts.rowid
-        WHERE entries.hidden = 0 AND entries_fts MATCH :ftsQuery
+        WHERE entries.hidden = 0
+          AND (entries.kind != 'LETTER' OR entries.openedAt IS NOT NULL)
+          AND entries_fts MATCH :ftsQuery
         ORDER BY entries.entryDate DESC, entries.createdAt DESC, entries.id DESC
         """,
     )
@@ -141,7 +149,9 @@ interface EntryDao {
                COUNT(*) AS entryCount,
                AVG(CASE WHEN mood BETWEEN 1 AND 5 THEN mood END) AS averageMood
         FROM entries
-        WHERE hidden = 0 AND entryDate >= :startDate AND entryDate <= :endDate
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+          AND entryDate >= :startDate AND entryDate <= :endDate
         GROUP BY entryDate
         ORDER BY entryDate ASC
         """,
@@ -157,7 +167,9 @@ interface EntryDao {
                COUNT(*) AS entryCount,
                AVG(CASE WHEN mood BETWEEN 1 AND 5 THEN mood END) AS averageMood
         FROM entries
-        WHERE hidden = 0 AND entryDate >= :startDate AND entryDate <= :endDate
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+          AND entryDate >= :startDate AND entryDate <= :endDate
         GROUP BY entryDate
         ORDER BY entryDate ASC
         """,
@@ -171,7 +183,9 @@ interface EntryDao {
     @Query(
         """
         SELECT * FROM entries
-        WHERE hidden = 0 AND entryDate = :entryDate
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+          AND entryDate = :entryDate
         ORDER BY createdAt DESC, id DESC
         """,
     )
@@ -181,22 +195,22 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE id IN (:entryIds)")
     suspend fun getEntriesWithTagsByIds(entryIds: List<Long>): List<EntryWithTags>
 
-    // Tag management (exclude hidden entries from counts; hide hidden-only tags)
+    // Tag management (exclude hidden entries and unopened letters from counts; hide exclusive tags)
     @Query(
         """
         SELECT t.id, t.uuid, t.name, t.normalizedName,
                COUNT(e.id) AS entryCount
         FROM tags t
         LEFT JOIN entry_tags et ON t.id = et.tagId
-        LEFT JOIN entries e ON e.id = et.entryId AND e.hidden = 0
+        LEFT JOIN entries e ON e.id = et.entryId AND e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
         WHERE NOT EXISTS (
             SELECT 1 FROM entry_tags et2
             INNER JOIN entries e2 ON e2.id = et2.entryId
-            WHERE et2.tagId = t.id AND e2.hidden = 1
+            WHERE et2.tagId = t.id AND (e2.hidden = 1 OR (e2.kind = 'LETTER' AND e2.openedAt IS NULL))
         ) OR EXISTS (
             SELECT 1 FROM entry_tags et3
             INNER JOIN entries e3 ON e3.id = et3.entryId
-            WHERE et3.tagId = t.id AND e3.hidden = 0
+            WHERE et3.tagId = t.id AND e3.hidden = 0 AND (e3.kind != 'LETTER' OR e3.openedAt IS NOT NULL)
         )
         GROUP BY t.id
         ORDER BY t.normalizedName ASC
@@ -204,12 +218,22 @@ interface EntryDao {
     )
     fun observeTagsWithCounts(): Flow<List<com.ayomidade.journal.android.model.TagWithCount>>
 
-    /** Unfiltered tag list with counts across visible and hidden entries (for unlocked vault export). */
+    /** Tag list with counts across visible and hidden entries, excluding unopened letters (for unlocked vault export). */
     @Query(
         """
-        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(et.entryId) AS entryCount
+        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(e.id) AS entryCount
         FROM tags t
         LEFT JOIN entry_tags et ON t.id = et.tagId
+        LEFT JOIN entries e ON e.id = et.entryId AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM entry_tags et2
+            INNER JOIN entries e2 ON e2.id = et2.entryId
+            WHERE et2.tagId = t.id AND e2.kind = 'LETTER' AND e2.openedAt IS NULL
+        ) OR EXISTS (
+            SELECT 1 FROM entry_tags et3
+            INNER JOIN entries e3 ON e3.id = et3.entryId
+            WHERE et3.tagId = t.id AND (e3.kind != 'LETTER' OR e3.openedAt IS NOT NULL)
+        )
         GROUP BY t.id
         ORDER BY t.normalizedName ASC
         """,
@@ -221,7 +245,7 @@ interface EntryDao {
         SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(e.id) AS entryCount
         FROM tags t
         LEFT JOIN entry_tags et ON t.id = et.tagId
-        LEFT JOIN entries e ON e.id = et.entryId AND e.hidden = 0
+        LEFT JOIN entries e ON e.id = et.entryId AND e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
         WHERE t.id = :tagId
         GROUP BY t.id
         LIMIT 1
@@ -266,10 +290,16 @@ interface EntryDao {
 
     // Pinned entries
     @Transaction
-    @Query("SELECT * FROM entries WHERE hidden = 0 AND pinnedAt IS NOT NULL ORDER BY pinnedAt DESC, id DESC")
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND pinnedAt IS NOT NULL
+        ORDER BY pinnedAt DESC, id DESC
+        """,
+    )
     fun observePinnedWithTags(): Flow<List<EntryWithTags>>
 
-    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND pinnedAt IS NOT NULL")
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND pinnedAt IS NOT NULL")
     suspend fun countPinned(): Int
 
     @Query("UPDATE entries SET pinnedAt = :pinnedAt, updatedAt = :updatedAt WHERE id = :entryId")
@@ -299,17 +329,17 @@ interface EntryDao {
     suspend fun deleteFtsByEntryIds(entryIds: List<Long>)
 
     // On this day and reminder metadata
-    @Query("SELECT MIN(entryDate) FROM entries WHERE hidden = 0")
+    @Query("SELECT MIN(entryDate) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)")
     fun observeEarliestEntryDate(): Flow<String?>
 
-    @Query("SELECT MIN(entryDate) FROM entries WHERE hidden = 0")
+    @Query("SELECT MIN(entryDate) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)")
     suspend fun getEarliestEntryDateOnce(): String?
 
     @Transaction
     @Query(
         """
         SELECT * FROM entries
-        WHERE hidden = 0 AND entryDate IN (:dates)
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND entryDate IN (:dates)
         ORDER BY entryDate DESC, createdAt DESC, id DESC
         """,
     )
@@ -319,17 +349,17 @@ interface EntryDao {
     @Query(
         """
         SELECT * FROM entries
-        WHERE hidden = 0 AND entryDate IN (:dates)
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND entryDate IN (:dates)
         ORDER BY entryDate DESC, createdAt DESC, id DESC
         """,
     )
     suspend fun getEntriesForDatesOnce(dates: List<String>): List<EntryWithTags>
 
-    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND entryDate = :entryDate")
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND entryDate = :entryDate")
     suspend fun countEntriesForDate(entryDate: String): Int
 
     // Insights aggregates (covered by entryDate/mood and entry_tags indexes)
-    @Query("SELECT COUNT(*) AS entryCount, MAX(updatedAt) AS maxUpdatedAt FROM entries WHERE hidden = 0")
+    @Query("SELECT COUNT(*) AS entryCount, MAX(updatedAt) AS maxUpdatedAt FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)")
     fun observeInsightsRevision(): Flow<com.ayomidade.journal.android.model.InsightsRevision>
 
     @Query(
@@ -339,7 +369,7 @@ interface EntryDao {
                SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN mood ELSE 0 END) AS moodSum,
                SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN 1 ELSE 0 END) AS moodCount
         FROM entries
-        WHERE hidden = 0
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)
         GROUP BY entryDate
         ORDER BY entryDate ASC
         """,
@@ -350,7 +380,7 @@ interface EntryDao {
         """
         SELECT mood, COUNT(*) AS count
         FROM entries
-        WHERE hidden = 0 AND mood BETWEEN 1 AND 5
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND mood BETWEEN 1 AND 5
         GROUP BY mood
         ORDER BY mood ASC
         """,
@@ -362,7 +392,7 @@ interface EntryDao {
         SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(e.id) AS entryCount
         FROM tags t
         INNER JOIN entry_tags et ON t.id = et.tagId
-        INNER JOIN entries e ON e.id = et.entryId AND e.hidden = 0
+        INNER JOIN entries e ON e.id = et.entryId AND e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
         GROUP BY t.id
         ORDER BY entryCount DESC, t.normalizedName ASC
         LIMIT :limit
@@ -370,9 +400,174 @@ interface EntryDao {
     )
     suspend fun getTopTagsOnce(limit: Int): List<com.ayomidade.journal.android.model.TagWithCount>
 
-    @Query("SELECT id, title, body FROM entries WHERE hidden = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    @Query(
+        """
+        SELECT id, title, body FROM entries
+        WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL) AND id > :afterId
+        ORDER BY id ASC LIMIT :limit
+        """,
+    )
     suspend fun getEntryTextBatchAfterId(
         afterId: Long,
         limit: Int,
     ): List<com.ayomidade.journal.android.model.EntryTextSlice>
+
+    // Patterns and Weekly Review (exclude hidden vault entries, unopened letters, and drafts)
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)) AS entryCount,
+            (SELECT MAX(updatedAt) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)) AS maxUpdatedAt,
+            (SELECT COALESCE(SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN mood ELSE 0 END), 0) FROM entries WHERE hidden = 0 AND (kind != 'LETTER' OR openedAt IS NOT NULL)) AS moodSum,
+            (SELECT COUNT(*) FROM entry_tags et INNER JOIN entries e ON e.id = et.entryId WHERE e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)) AS tagLinkCount,
+            (SELECT COUNT(*) FROM tags) AS tagCount
+        """,
+    )
+    fun observePatternsRevision(): Flow<com.ayomidade.journal.android.patterns.PatternsRevision>
+
+    @Query(
+        """
+        SELECT id, entryDate, createdAt, mood, title, body
+        FROM entries
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+          AND mood BETWEEN 1 AND 5
+        ORDER BY entryDate ASC, createdAt ASC, id ASC
+        """,
+    )
+    suspend fun getRatedPatternEntryRowsOnce(): List<com.ayomidade.journal.android.patterns.RatedPatternEntryRow>
+
+    @Query(
+        """
+        SELECT et.entryId, t.id AS tagId, t.name, t.normalizedName
+        FROM entry_tags et
+        INNER JOIN tags t ON t.id = et.tagId
+        INNER JOIN entries e ON e.id = et.entryId
+        WHERE e.hidden = 0
+          AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
+          AND e.mood BETWEEN 1 AND 5
+        ORDER BY et.entryId ASC, t.normalizedName ASC
+        """,
+    )
+    suspend fun getRatedEntryTagLinksOnce(): List<com.ayomidade.journal.android.patterns.RatedEntryTagRow>
+
+    @Query(
+        """
+        SELECT id, entryDate, mood
+        FROM entries
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+          AND entryDate >= :startDate
+          AND entryDate <= :endDate
+        ORDER BY entryDate ASC, id ASC
+        """,
+    )
+    suspend fun getWeeklyReviewEntryRowsOnce(
+        startDate: String,
+        endDate: String,
+    ): List<com.ayomidade.journal.android.patterns.WeeklyReviewEntryRow>
+
+    @Query(
+        """
+        SELECT et.entryId, t.name, t.normalizedName
+        FROM entry_tags et
+        INNER JOIN tags t ON t.id = et.tagId
+        INNER JOIN entries e ON e.id = et.entryId
+        WHERE e.hidden = 0
+          AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
+          AND e.entryDate >= :startDate
+          AND e.entryDate <= :endDate
+        ORDER BY et.entryId ASC, t.normalizedName ASC
+        """,
+    )
+    suspend fun getWeeklyReviewTagLinksOnce(
+        startDate: String,
+        endDate: String,
+    ): List<com.ayomidade.journal.android.patterns.WeeklyReviewTagRow>
+
+    // Letters to future you (strictly excludes title, body, mood, tags, and attachment counts from list projection)
+    @Query(
+        """
+        SELECT id, uuid, entryDate, sealedUntil, sealedAt, openedAt, openedEarly, label, updatedAt
+        FROM entries
+        WHERE kind = 'LETTER'
+        ORDER BY
+            CASE WHEN openedAt IS NULL THEN 0 ELSE 1 END ASC,
+            CASE WHEN openedAt IS NULL THEN sealedUntil ELSE entryDate END ASC,
+            openedAt DESC,
+            id DESC
+        """,
+    )
+    fun observeLetterSummaries(): Flow<List<LetterSummaryRow>>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE kind = 'LETTER'")
+    fun observeLetterCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT DISTINCT sealedUntil FROM entries
+        WHERE kind = 'LETTER' AND openedAt IS NULL AND sealedUntil IS NOT NULL
+        ORDER BY sealedUntil ASC
+        """,
+    )
+    suspend fun getPendingLetterOpenDatesOnce(): List<String>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE kind = 'LETTER' AND openedAt IS NULL")
+    suspend fun countUnopenedLetters(): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM entries
+        WHERE kind = 'LETTER' AND openedAt IS NULL
+          AND (:startDate IS NULL OR entryDate >= :startDate)
+          AND (:endDate IS NULL OR entryDate <= :endDate)
+        """,
+    )
+    suspend fun countUnopenedLettersInDateRange(startDate: String?, endDate: String?): Int
+
+    @Query(
+        """
+        SELECT COUNT(DISTINCT e.id) FROM entries e
+        INNER JOIN entry_tags et ON et.entryId = e.id
+        INNER JOIN tags t ON t.id = et.tagId
+        WHERE e.kind = 'LETTER' AND e.openedAt IS NULL AND t.normalizedName = :normalizedName
+        """,
+    )
+    suspend fun countUnopenedLettersForTag(normalizedName: String): Int
+
+    @Query(
+        """
+        UPDATE entries
+        SET sealedUntil = :sealedUntil, updatedAt = :updatedAt
+        WHERE id = :entryId AND kind = 'LETTER' AND openedAt IS NULL
+        """,
+    )
+    suspend fun updateLetterSealedUntil(entryId: Long, sealedUntil: String, updatedAt: Long): Int
+
+    @Query(
+        """
+        UPDATE entries
+        SET openedAt = :openedAt, openedEarly = :openedEarly, moodNow = :moodNow, updatedAt = :updatedAt
+        WHERE id = :entryId AND kind = 'LETTER' AND openedAt IS NULL
+        """,
+    )
+    suspend fun markLetterOpened(
+        entryId: Long,
+        openedAt: Long,
+        openedEarly: Boolean,
+        moodNow: Int?,
+        updatedAt: Long,
+    ): Int
 }
+
+data class LetterSummaryRow(
+    val id: Long,
+    val uuid: String,
+    val entryDate: String,
+    val sealedUntil: String?,
+    val sealedAt: Long?,
+    val openedAt: Long?,
+    val openedEarly: Boolean,
+    val label: String?,
+    val updatedAt: Long,
+)

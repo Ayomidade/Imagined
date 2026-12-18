@@ -14,6 +14,9 @@ import com.ayomidade.journal.android.data.local.BackupDestinationRepository
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
 import com.ayomidade.journal.android.insights.InsightsRepository
+import com.ayomidade.journal.android.letters.LetterState
+import com.ayomidade.journal.android.letters.LetterStatusEvaluator
+import com.ayomidade.journal.android.letters.LetterSummaryCounts
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.DayGroup
@@ -21,8 +24,14 @@ import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.EntryAttachmentCounts
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.model.TimelineInsightsPreview
+import com.ayomidade.journal.android.patterns.PatternType
+import com.ayomidade.journal.android.patterns.PatternsReport
+import com.ayomidade.journal.android.patterns.PatternsRepository
+import com.ayomidade.journal.android.patterns.WeeklyReviewCalculator
+import com.ayomidade.journal.android.patterns.WeeklyReviewData
 import com.ayomidade.journal.android.prompts.WritingPrompt
 import com.ayomidade.journal.android.prompts.WritingPrompts
+import java.time.ZonedDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +50,7 @@ sealed interface HomeUiState {
     data class Empty(
         val pendingDraft: Draft?,
         val promptOfTheDay: WritingPrompt? = null,
+        val letterCounts: LetterSummaryCounts = LetterSummaryCounts(),
     ) : HomeUiState
 
     data class Content(
@@ -57,6 +67,10 @@ sealed interface HomeUiState {
         val insightsPreview: TimelineInsightsPreview? = null,
         val showStreaks: Boolean = true,
         val today: CalendarDate = CalendarDate.today(),
+        val letterCounts: LetterSummaryCounts = LetterSummaryCounts(),
+        val patternsReport: PatternsReport? = null,
+        val hiddenPatternTypes: Set<PatternType> = emptySet(),
+        val weeklyReviewCard: WeeklyReviewData? = null,
     ) : HomeUiState
 }
 
@@ -65,6 +79,9 @@ private data class HomeFeatureBundle(
     val onThisDayEntries: List<JournalEntry>,
     val insightsPreview: TimelineInsightsPreview?,
     val backupDestinations: List<BackupDestination>,
+    val letterCounts: LetterSummaryCounts,
+    val patternsReport: PatternsReport? = null,
+    val weeklyReviewCard: WeeklyReviewData? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,8 +91,10 @@ class HomeViewModel(
     private val settingsRepository: SettingsRepository,
     private val insightsRepository: InsightsRepository,
     private val backupDestinationRepository: BackupDestinationRepository? = null,
+    private val patternsRepository: PatternsRepository? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val todayProvider: () -> CalendarDate = CalendarDate::today,
+    private val zonedNowProvider: () -> ZonedDateTime = ZonedDateTime::now,
 ) : ViewModel() {
 
     private val selectedEntryId = MutableStateFlow<Long?>(null)
@@ -124,17 +143,87 @@ class HomeViewModel(
 
     private val backupDestinationsFlow = backupDestinationRepository?.observeAll() ?: flowOf(emptyList())
 
-    private val featureTupleFlow = combine(
+    private val letterCountsFlow = combine(
+        repository.observeLetterSummaries(),
+        settingsRepository.settings.map { it.letterHighWaterMarkUtcMillis }.distinctUntilChanged(),
+    ) { rows, highWater ->
+        val effectiveDate = LetterStatusEvaluator.effectiveDate(
+            nowUtcMillis = clockMillis(),
+            highWaterMarkUtcMillis = highWater,
+        )
+        var sealed = 0
+        var ready = 0
+        var opened = 0
+        for (row in rows) {
+            when (
+                LetterStatusEvaluator.stateFor(
+                    openedAt = row.openedAt,
+                    sealedUntil = CalendarDate.parseOrNull(row.sealedUntil),
+                    effectiveDate = effectiveDate,
+                )
+            ) {
+                LetterState.SEALED -> sealed++
+                LetterState.READY -> ready++
+                LetterState.OPENED -> opened++
+            }
+        }
+        LetterSummaryCounts(sealedCount = sealed, readyCount = ready, openedCount = opened)
+    }
+
+    private val patternsBundleFlow = if (patternsRepository == null) {
+        flowOf(null to null)
+    } else {
+        combine(
+            patternsRepository.observeRevision(),
+            settingsRepository.settings
+                .map { Triple(it.weekStart, it.patternsEnabled, it.weeklyReviewEnabled) }
+                .distinctUntilChanged(),
+            settingsRepository.settings
+                .map { it.appLanguage }
+                .distinctUntilChanged(),
+        ) { revision, prefs, appLanguage ->
+            Triple(revision, prefs, appLanguage)
+        }.mapLatest { (revision, prefs, appLanguage) ->
+            val (weekStart, patternsOn, weeklyOn) = prefs
+            val today = todayProvider()
+            val report = if (patternsOn && revision.entryCount >= com.ayomidade.journal.android.patterns.PatternThresholds.MIN_RATED_ENTRIES) {
+                patternsRepository.loadPatterns(revision, today, weekStart)
+                    .takeIf { it.hasEnoughData }
+            } else {
+                null
+            }
+            val weeklyCard = if (weeklyOn && WeeklyReviewCalculator.isCardWindowOpen(zonedNowProvider())) {
+                patternsRepository.loadWeeklyReviewHistory(revision, today, weekStart, appLanguage).currentWeek
+            } else {
+                null
+            }
+            report to weeklyCard
+        }
+    }
+
+    private val baseFeatureFlow = combine(
         repository.observePinnedEntries(),
         onThisDayFlow,
         insightsPreviewFlow,
         backupDestinationsFlow,
-    ) { pinned, onThisDay, preview, destinations ->
+        letterCountsFlow,
+    ) { pinned, onThisDay, preview, destinations, letterCounts ->
         HomeFeatureBundle(
             pinnedEntries = pinned,
             onThisDayEntries = onThisDay,
             insightsPreview = preview,
             backupDestinations = destinations,
+            letterCounts = letterCounts,
+        )
+    }
+
+    private val featureTupleFlow = combine(
+        baseFeatureFlow,
+        patternsBundleFlow,
+    ) { base, (patternsReport, weeklyCard) ->
+        base.copy(
+            patternsReport = patternsReport,
+            weeklyReviewCard = weeklyCard,
         )
     }
 
@@ -146,11 +235,16 @@ class HomeViewModel(
         featureTupleFlow,
     ) { entries, settings, selectedId, (visibleDraft, counts, selectedAttachments), features ->
         val today = todayProvider()
-        val prompt = if (settings.showPromptOfTheDay) WritingPrompts.promptOfTheDay(today) else null
+        val prompt = if (settings.showPromptOfTheDay) {
+            WritingPrompts.promptOfTheDay(today, settings.appLanguage)
+        } else {
+            null
+        }
         if (entries.isEmpty()) {
             HomeUiState.Empty(
                 pendingDraft = visibleDraft,
                 promptOfTheDay = prompt,
+                letterCounts = features.letterCounts,
             )
         } else {
             val groups = entries
@@ -185,6 +279,12 @@ class HomeViewModel(
                 insightsPreview = features.insightsPreview,
                 showStreaks = settings.showStreaks,
                 today = today,
+                letterCounts = features.letterCounts,
+                patternsReport = features.patternsReport?.takeIf {
+                    settings.patternsEnabled && it.hasAnyVisiblePattern(settings.hiddenPatternTypes)
+                },
+                hiddenPatternTypes = settings.hiddenPatternTypes,
+                weeklyReviewCard = features.weeklyReviewCard?.takeIf { settings.weeklyReviewEnabled },
             )
         }
     }.stateIn(
@@ -218,6 +318,7 @@ class HomeViewModel(
             settingsRepository: SettingsRepository,
             insightsRepository: InsightsRepository,
             backupDestinationRepository: BackupDestinationRepository? = null,
+            patternsRepository: PatternsRepository? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
@@ -226,6 +327,7 @@ class HomeViewModel(
                     settingsRepository = settingsRepository,
                     insightsRepository = insightsRepository,
                     backupDestinationRepository = backupDestinationRepository,
+                    patternsRepository = patternsRepository,
                 )
             }
         }

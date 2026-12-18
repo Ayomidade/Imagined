@@ -1,6 +1,9 @@
 package com.ayomidade.journal.android.data.local
 
 import androidx.room.withTransaction
+import com.ayomidade.journal.android.letters.EntryKind
+import com.ayomidade.journal.android.letters.LetterDateValidator
+import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.CalendarDaySummary
 import com.ayomidade.journal.android.model.DeletedEntrySnapshot
@@ -34,6 +37,7 @@ class JournalRepository(
     private val onAttachmentsPurged: suspend (List<String>) -> Unit = {},
     private val onEntriesChanged: suspend () -> Unit = {},
     private val onEntryCreated: suspend () -> Unit = {},
+    private val onLettersChanged: suspend () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val entryDao: EntryDao = database.entryDao()
@@ -200,6 +204,9 @@ class JournalRepository(
     ) {
         val didUpdate = database.withTransaction {
             val existing = entryDao.getByIdWithTags(entryId) ?: return@withTransaction false
+            if (LetterStatusEvaluator.isUnopenedLetter(existing.entry.kind, existing.entry.openedAt)) {
+                return@withTransaction false
+            }
             val trimmedTitle = title.trim()
             val trimmedBody = body.trimEnd()
             val cleanedTags = normalizeTagList(tags)
@@ -225,7 +232,9 @@ class JournalRepository(
 
     suspend fun togglePin(entryId: Long): PinToggleResult = database.withTransaction {
         val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction PinToggleResult.NotFound
-        if (existing.hidden) return@withTransaction PinToggleResult.NotFound
+        if (existing.hidden || LetterStatusEvaluator.isUnopenedLetter(existing.kind, existing.openedAt)) {
+            return@withTransaction PinToggleResult.NotFound
+        }
         val now = clockMillis()
         val previous = existing.pinnedAt
         if (previous != null) {
@@ -242,7 +251,9 @@ class JournalRepository(
 
     suspend fun setPinnedAt(entryId: Long, pinnedAt: Long?): Boolean = database.withTransaction {
         val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction false
-        if (existing.hidden) return@withTransaction false
+        if (existing.hidden || LetterStatusEvaluator.isUnopenedLetter(existing.kind, existing.openedAt)) {
+            return@withTransaction false
+        }
         if (pinnedAt != null && existing.pinnedAt == null && entryDao.countPinned() >= MAX_PINNED_ENTRIES) {
             return@withTransaction false
         }
@@ -250,10 +261,13 @@ class JournalRepository(
         true
     }
 
-    /** Moves an entry into or out of the private vault. Moving in clears any pin slot. */
+    /** Moves an entry into or out of the private vault. Moving in clears any pin slot. Unopened letters cannot enter the vault. */
     suspend fun setEntryHidden(entryId: Long, hidden: Boolean): Boolean = withContext(ioDispatcher) {
         val updated = database.withTransaction {
             val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction false
+            if (LetterStatusEvaluator.isUnopenedLetter(existing.kind, existing.openedAt)) {
+                return@withTransaction false
+            }
             val nextPinnedAt = if (hidden) null else existing.pinnedAt
             entryDao.updateHidden(entryId, hidden, nextPinnedAt, clockMillis())
             true
@@ -262,6 +276,191 @@ class JournalRepository(
             onEntriesChanged()
         }
         updated
+    }
+
+    // Letters to future you
+
+    fun observeLetterSummaries(): Flow<List<LetterSummaryRow>> =
+        entryDao.observeLetterSummaries()
+
+    fun observeLetterCount(): Flow<Int> =
+        entryDao.observeLetterCount()
+
+    suspend fun getPendingLetterOpenDatesOnce(): List<String> = withContext(ioDispatcher) {
+        entryDao.getPendingLetterOpenDatesOnce()
+    }
+
+    suspend fun getLetterDraft(): Draft? = withContext(ioDispatcher) {
+        draftDao.getByKey(Draft.NEW_LETTER_KEY)?.toDomain()
+    }
+
+    suspend fun saveLetterDraft(
+        title: String,
+        body: String,
+        mood: Mood,
+        entryDate: CalendarDate,
+        tags: List<String> = emptyList(),
+    ) = withContext(ioDispatcher) {
+        val cleanedTags = normalizeTagList(tags)
+        draftDao.upsert(
+            DraftEntity(
+                key = Draft.NEW_LETTER_KEY,
+                entryId = null,
+                title = title,
+                body = body,
+                mood = mood.value,
+                entryDate = entryDate.toIsoString(),
+                tagsSerialized = serializeTags(cleanedTags),
+                updatedAt = clockMillis(),
+            ),
+        )
+    }
+
+    suspend fun deleteLetterDraft() = withContext(ioDispatcher) {
+        val uuidsToPurge = database.withTransaction {
+            val uuids = attachmentDao.getAllForDraftOnce(Draft.NEW_LETTER_KEY).map { it.uuid }
+            attachmentDao.deleteAllForDraft(Draft.NEW_LETTER_KEY)
+            draftDao.deleteByKey(Draft.NEW_LETTER_KEY)
+            uuids
+        }
+        if (uuidsToPurge.isNotEmpty()) {
+            onAttachmentsPurged(uuidsToPurge)
+        }
+    }
+
+    /**
+     * Creates and seals a new letter to future you. Never inserts it into the FTS index.
+     */
+    suspend fun createSealedLetter(
+        title: String,
+        body: String,
+        mood: Mood,
+        entryDate: CalendarDate,
+        sealedUntil: CalendarDate,
+        label: String?,
+        tags: List<String> = emptyList(),
+        today: CalendarDate = CalendarDate.today(),
+    ): Long = withContext(ioDispatcher) {
+        require(LetterDateValidator.isValidNewOpenDate(sealedUntil, today)) {
+            "Letter open date must be between tomorrow and 10 years from today"
+        }
+        val now = clockMillis()
+        val trimmedTitle = title.trim()
+        val trimmedBody = body.trimEnd()
+        val cleanedLabel = LetterDateValidator.sanitizeLabel(label)
+        val cleanedTags = normalizeTagList(tags)
+        val id = database.withTransaction {
+            val entity = EntryEntity(
+                title = trimmedTitle,
+                body = trimmedBody,
+                mood = mood.value,
+                entryDate = entryDate.toIsoString(),
+                createdAt = now,
+                updatedAt = now,
+                pinnedAt = null,
+                hidden = false,
+                kind = EntryKind.LETTER.storageValue,
+                sealedUntil = sealedUntil.toIsoString(),
+                sealedAt = now,
+                openedAt = null,
+                openedEarly = false,
+                label = cleanedLabel,
+                moodNow = null,
+            )
+            val insertedId = entryDao.insertEntry(entity)
+            replaceTagsInternal(insertedId, cleanedTags)
+            entryDao.deleteFtsByEntryId(insertedId)
+            attachmentDao.transferDraftToEntry(Draft.NEW_LETTER_KEY, insertedId)
+            draftDao.deleteByKey(Draft.NEW_LETTER_KEY)
+            insertedId
+        }
+        onLettersChanged()
+        id
+    }
+
+    /** Postpones an unopened letter's open date strictly later (never earlier). */
+    suspend fun postponeLetter(
+        entryId: Long,
+        newSealedUntil: CalendarDate,
+        today: CalendarDate = CalendarDate.today(),
+    ): Boolean = withContext(ioDispatcher) {
+        val updated = database.withTransaction {
+            val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction false
+            if (!LetterStatusEvaluator.isUnopenedLetter(existing.kind, existing.openedAt)) {
+                return@withTransaction false
+            }
+            val currentOpen = CalendarDate.parseOrNull(existing.sealedUntil) ?: today
+            if (!LetterDateValidator.isValidPostponeDate(newSealedUntil, currentOpen, today)) {
+                return@withTransaction false
+            }
+            entryDao.updateLetterSealedUntil(entryId, newSealedUntil.toIsoString(), clockMillis()) > 0
+        }
+        if (updated) {
+            onLettersChanged()
+        }
+        updated
+    }
+
+    /** Opens a sealed or ready letter, saves optional moodNow, and adds it back to the FTS index. */
+    suspend fun openLetter(
+        entryId: Long,
+        moodNow: Mood?,
+        openedEarly: Boolean,
+        openedAtMillis: Long = clockMillis(),
+    ): Boolean = withContext(ioDispatcher) {
+        val opened = database.withTransaction {
+            val existing = entryDao.getByIdWithTags(entryId) ?: return@withTransaction false
+            if (existing.entry.kind != EntryKind.LETTER.storageValue) return@withTransaction false
+            if (existing.entry.openedAt != null) return@withTransaction false
+            val rows = entryDao.markLetterOpened(
+                entryId = entryId,
+                openedAt = openedAtMillis,
+                openedEarly = openedEarly,
+                moodNow = moodNow?.value,
+                updatedAt = clockMillis(),
+            )
+            if (rows <= 0) return@withTransaction false
+            syncFtsInternal(
+                entryId = existing.entry.id,
+                title = existing.entry.title,
+                body = existing.entry.body,
+                tagNames = existing.tags.map { it.name },
+            )
+            true
+        }
+        if (opened) {
+            onLettersChanged()
+            onEntriesChanged()
+        }
+        opened
+    }
+
+    /** Permanently deletes a letter and purges its attachments and drafts without creating an undo snapshot. */
+    suspend fun deleteLetter(entryId: Long): Boolean = withContext(ioDispatcher) {
+        val (deleted, uuidsToPurge) = database.withTransaction {
+            val existing = entryDao.getByIdWithTags(entryId)?.entry
+                ?: return@withTransaction (false to emptyList())
+            if (existing.kind != EntryKind.LETTER.storageValue) {
+                return@withTransaction (false to emptyList())
+            }
+            val uuids = LinkedHashSet<String>()
+            attachmentDao.getAllForEntries(listOf(entryId)).forEach { uuids.add(it.uuid) }
+            attachmentDao.getAllForDraftOnce(entryId).forEach { uuids.add(it.uuid) }
+            attachmentDao.deleteAllForDraft(entryId)
+            attachmentDao.deleteAllForEntries(listOf(entryId))
+            draftDao.deleteByKey(entryId)
+            entryDao.deleteFtsByEntryId(entryId)
+            entryDao.deleteEntryById(entryId)
+            true to uuids.toList()
+        }
+        if (uuidsToPurge.isNotEmpty()) {
+            onAttachmentsPurged(uuidsToPurge)
+        }
+        if (deleted) {
+            onLettersChanged()
+            onEntriesChanged()
+        }
+        deleted
     }
 
     /** Permanently deletes all hidden entries, their drafts, FTS rows, and attachment files. */
@@ -315,6 +514,13 @@ class JournalRepository(
                 attachmentUuids = activeAttachmentUuids,
                 pinnedAt = existing.entry.pinnedAt,
                 hidden = existing.entry.hidden,
+                kind = EntryKind.fromStorage(existing.entry.kind),
+                sealedUntil = CalendarDate.parseOrNull(existing.entry.sealedUntil),
+                sealedAt = existing.entry.sealedAt,
+                openedAt = existing.entry.openedAt,
+                openedEarly = existing.entry.openedEarly,
+                label = existing.entry.label,
+                moodNow = existing.entry.moodNow?.let { Mood.fromValue(it) },
             )
             if (activeAttachmentUuids.isNotEmpty()) {
                 attachmentDao.markPendingDeleteForEntry(entryId, clockMillis())
@@ -330,11 +536,15 @@ class JournalRepository(
         }
         if (snapshot != null) {
             onEntriesChanged()
+            if (snapshot.kind == EntryKind.LETTER) {
+                onLettersChanged()
+            }
         }
         return snapshot
     }
 
     suspend fun restoreEntry(snapshot: DeletedEntrySnapshot): Long = database.withTransaction {
+        val isUnopened = snapshot.kind == EntryKind.LETTER && snapshot.openedAt == null
         val entity = EntryEntity(
             id = snapshot.id,
             uuid = snapshot.uuid,
@@ -344,17 +554,33 @@ class JournalRepository(
             entryDate = snapshot.entryDate.toIsoString(),
             createdAt = snapshot.createdAt,
             updatedAt = snapshot.updatedAt,
-            pinnedAt = if (snapshot.hidden) null else snapshot.pinnedAt,
-            hidden = snapshot.hidden,
+            pinnedAt = if (snapshot.hidden || isUnopened) null else snapshot.pinnedAt,
+            hidden = if (isUnopened) false else snapshot.hidden,
+            kind = snapshot.kind.storageValue,
+            sealedUntil = snapshot.sealedUntil?.toIsoString(),
+            sealedAt = snapshot.sealedAt,
+            openedAt = snapshot.openedAt,
+            openedEarly = snapshot.openedEarly,
+            label = snapshot.label,
+            moodNow = snapshot.moodNow?.value,
         )
         val id = entryDao.insertEntry(entity)
         val storedTagNames = replaceTagsInternal(id, normalizeTagList(snapshot.tags))
-        syncFtsInternal(id, snapshot.title, snapshot.body, storedTagNames)
+        if (!isUnopened) {
+            syncFtsInternal(id, snapshot.title, snapshot.body, storedTagNames)
+        } else {
+            entryDao.deleteFtsByEntryId(id)
+        }
         if (snapshot.attachmentUuids.isNotEmpty()) {
             attachmentDao.restoreForEntryByUuids(id, snapshot.attachmentUuids)
         }
         id
-    }.also { onEntriesChanged() }
+    }.also {
+        onEntriesChanged()
+        if (snapshot.kind == EntryKind.LETTER) {
+            onLettersChanged()
+        }
+    }
 
     suspend fun purgeDeletedEntryAttachments(snapshot: DeletedEntrySnapshot) {
         if (snapshot.attachmentUuids.isEmpty()) return
@@ -447,7 +673,7 @@ class JournalRepository(
             val existing = entryDao.getTagById(tagId) ?: return@withTransaction TagRenameResult.NotFound
             if (existing.name == cleanName) return@withTransaction TagRenameResult.Renamed
 
-            val normalized = cleanName.lowercase(Locale.ROOT)
+            val normalized = com.ayomidade.journal.android.i18n.TextNormalizer.normalizeTagKey(cleanName)
             val collision = entryDao.findTagByNormalizedName(normalized)
             if (collision != null && collision.id != tagId) {
                 val withCount = entryDao.getTagWithCountById(collision.id) ?: TagWithCount(
@@ -512,12 +738,16 @@ class JournalRepository(
             entryDao.updateEntriesUpdatedAt(batch, now)
             val rows = entryDao.getEntriesWithTagsByIds(batch)
             for (row in rows) {
-                syncFtsInternal(
-                    entryId = row.entry.id,
-                    title = row.entry.title,
-                    body = row.entry.body,
-                    tagNames = row.tags.map { it.name },
-                )
+                if (LetterStatusEvaluator.isUnopenedLetter(row.entry.kind, row.entry.openedAt)) {
+                    entryDao.deleteFtsByEntryId(row.entry.id)
+                } else {
+                    syncFtsInternal(
+                        entryId = row.entry.id,
+                        title = row.entry.title,
+                        body = row.entry.body,
+                        tagNames = row.tags.map { it.name },
+                    )
+                }
             }
         }
     }
@@ -526,12 +756,14 @@ class JournalRepository(
         entryDao.clearAllFts()
         val all = entryDao.getAllWithTagsOnce()
         for (item in all) {
-            syncFtsInternal(
-                entryId = item.entry.id,
-                title = item.entry.title,
-                body = item.entry.body,
-                tagNames = item.tags.map { it.name },
-            )
+            if (!LetterStatusEvaluator.isUnopenedLetter(item.entry.kind, item.entry.openedAt)) {
+                syncFtsInternal(
+                    entryId = item.entry.id,
+                    title = item.entry.title,
+                    body = item.entry.body,
+                    tagNames = item.tags.map { it.name },
+                )
+            }
         }
     }
 
@@ -542,7 +774,7 @@ class JournalRepository(
         val crossRefs = ArrayList<EntryTagCrossRef>(tags.size)
         val resolvedNames = ArrayList<String>(tags.size)
         for (displayName in tags) {
-            val normalized = displayName.lowercase(Locale.ROOT)
+            val normalized = com.ayomidade.journal.android.i18n.TextNormalizer.normalizeTagKey(displayName)
             val existing = entryDao.findTagByNormalizedName(normalized)
             val (tagId, canonicalName) = if (existing != null) {
                 existing.id to existing.name
@@ -574,9 +806,11 @@ class JournalRepository(
         entryDao.upsertFts(
             EntryFtsEntity(
                 rowId = entryId,
-                title = title,
-                body = body,
-                tags = tagNames.joinToString(separator = " "),
+                title = com.ayomidade.journal.android.i18n.TextNormalizer.normalizeForSearchIndex(title),
+                body = com.ayomidade.journal.android.i18n.TextNormalizer.normalizeForSearchIndex(body),
+                tags = com.ayomidade.journal.android.i18n.TextNormalizer.normalizeForSearchIndex(
+                    tagNames.joinToString(separator = " "),
+                ),
             ),
         )
     }
@@ -599,7 +833,7 @@ class JournalRepository(
             val result = mutableListOf<String>()
             for (raw in tags) {
                 val clean = normalizeSingleTag(raw) ?: continue
-                val key = clean.lowercase(Locale.ROOT)
+                val key = com.ayomidade.journal.android.i18n.TextNormalizer.normalizeTagKey(clean)
                 if (seen.add(key)) {
                     result.add(clean)
                 }
@@ -614,10 +848,9 @@ class JournalRepository(
             return serialized.split(TAG_SEPARATOR).filter { it.isNotBlank() }
         }
 
-        /** Extracts safe word tokens matching our FTS4 tokenizer for both queries and highlighting. */
+        /** Extracts safe diacritic-folded word tokens matching our FTS4 index for queries and highlighting. */
         fun extractSearchTokens(rawQuery: String): List<String> =
-            rawQuery
-                .trim()
+            com.ayomidade.journal.android.i18n.TextNormalizer.normalizeForSearchQuery(rawQuery)
                 .split(Regex("\\s+"))
                 .map { token -> token.filter { it.isLetterOrDigit() || it == '_' } }
                 .filter { it.isNotEmpty() }
@@ -643,6 +876,13 @@ private fun EntryWithTags.toDomain(): JournalEntry = JournalEntry(
     updatedAt = entry.updatedAt,
     pinnedAt = entry.pinnedAt,
     hidden = entry.hidden,
+    kind = EntryKind.fromStorage(entry.kind),
+    sealedUntil = CalendarDate.parseOrNull(entry.sealedUntil),
+    sealedAt = entry.sealedAt,
+    openedAt = entry.openedAt,
+    openedEarly = entry.openedEarly,
+    label = entry.label,
+    moodNow = entry.moodNow?.let { Mood.fromValue(it) },
 )
 
 private fun DraftEntity.toDomain(): Draft = Draft(

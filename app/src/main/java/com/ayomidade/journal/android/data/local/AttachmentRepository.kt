@@ -51,8 +51,12 @@ class AttachmentRepository(
     fun observeActiveForEntry(entryId: Long): Flow<List<Attachment>> =
         attachmentDao.observeActiveForEntry(entryId).map { list -> list.map { it.toDomain() } }
 
-    fun observeActiveForEditor(entryId: Long?, isVaultNew: Boolean = false): Flow<List<Attachment>> {
-        val draftKey = Draft.keyFor(entryId, isVaultNew)
+    fun observeActiveForEditor(
+        entryId: Long?,
+        isVaultNew: Boolean = false,
+        draftKeyOverride: Long? = null,
+    ): Flow<List<Attachment>> {
+        val draftKey = draftKeyOverride ?: Draft.keyFor(entryId, isVaultNew)
         return attachmentDao.observeActiveForEditor(entryId, draftKey).map { list -> list.map { it.toDomain() } }
     }
 
@@ -76,18 +80,23 @@ class AttachmentRepository(
         mediaStore.totalStoredEncryptedBytes()
     }
 
-    suspend fun countActiveForOwner(entryId: Long?, isVaultNew: Boolean = false): Int = withContext(ioDispatcher) {
-        attachmentDao.countActiveForOwner(entryId, Draft.keyFor(entryId, isVaultNew))
+    suspend fun countActiveForOwner(
+        entryId: Long?,
+        isVaultNew: Boolean = false,
+        draftKeyOverride: Long? = null,
+    ): Int = withContext(ioDispatcher) {
+        attachmentDao.countActiveForOwner(entryId, draftKeyOverride ?: Draft.keyFor(entryId, isVaultNew))
     }
 
     suspend fun addPhotosFromUris(
         entryId: Long?,
         uris: List<Uri>,
         isVaultNew: Boolean = false,
+        draftKeyOverride: Long? = null,
     ): AddPhotosResult = withContext(ioDispatcher) {
         if (uris.isEmpty()) return@withContext AddPhotosResult(0, limitReached = false, skippedUnreadable = 0)
         ensureEnoughFreeSpace()
-        val draftKey = Draft.keyFor(entryId, isVaultNew)
+        val draftKey = draftKeyOverride ?: Draft.keyFor(entryId, isVaultNew)
         val currentCount = attachmentDao.countActiveForOwner(entryId, draftKey)
         val remaining = (MediaLimits.MAX_ATTACHMENTS_PER_ENTRY - currentCount).coerceAtLeast(0)
         if (remaining == 0) {
@@ -102,7 +111,7 @@ class AttachmentRepository(
         for (uri in accepted) {
             ensureEnoughFreeSpace()
             try {
-                addPhotoFromStream(entryId, isVaultNew) { appContext.contentResolver.openInputStream(uri) }
+                addPhotoFromStream(entryId, isVaultNew, draftKeyOverride) { appContext.contentResolver.openInputStream(uri) }
                 added++
             } catch (_: MediaException.LimitReached) {
                 limitReached = true
@@ -121,12 +130,13 @@ class AttachmentRepository(
         entryId: Long?,
         tempFile: File,
         isVaultNew: Boolean = false,
+        draftKeyOverride: Long? = null,
     ): Attachment = withContext(ioDispatcher) {
         try {
             if (!tempFile.exists() || tempFile.length() <= 0L) {
                 throw MediaException.UnreadablePhoto("Captured photo file is empty")
             }
-            addPhotoFromStream(entryId, isVaultNew) { FileInputStream(tempFile) }
+            addPhotoFromStream(entryId, isVaultNew, draftKeyOverride) { FileInputStream(tempFile) }
         } finally {
             mediaStore.overwriteAndDelete(tempFile)
         }
@@ -135,10 +145,11 @@ class AttachmentRepository(
     suspend fun addPhotoFromStream(
         entryId: Long?,
         isVaultNew: Boolean = false,
+        draftKeyOverride: Long? = null,
         openStream: () -> InputStream?,
     ): Attachment = withContext(ioDispatcher) {
         ensureEnoughFreeSpace()
-        val draftKey = Draft.keyFor(entryId, isVaultNew)
+        val draftKey = draftKeyOverride ?: Draft.keyFor(entryId, isVaultNew)
         if (attachmentDao.countActiveForOwner(entryId, draftKey) >= MediaLimits.MAX_ATTACHMENTS_PER_ENTRY) {
             throw MediaException.LimitReached()
         }
@@ -180,6 +191,7 @@ class AttachmentRepository(
         tempFile: File,
         durationMs: Long,
         isVaultNew: Boolean = false,
+        draftKeyOverride: Long? = null,
     ): Attachment = withContext(ioDispatcher) {
         try {
             ensureEnoughFreeSpace()
@@ -193,7 +205,7 @@ class AttachmentRepository(
             if (durationMs > MediaLimits.MAX_AUDIO_DURATION_MS) {
                 throw MediaException.AudioTooLong("Voice note exceeds 2 minute limit")
             }
-            val draftKey = Draft.keyFor(entryId, isVaultNew)
+            val draftKey = draftKeyOverride ?: Draft.keyFor(entryId, isVaultNew)
             if (attachmentDao.countActiveForOwner(entryId, draftKey) >= MediaLimits.MAX_ATTACHMENTS_PER_ENTRY) {
                 throw MediaException.LimitReached()
             }

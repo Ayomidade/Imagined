@@ -96,7 +96,8 @@ import com.ayomidade.journal.android.ui.lock.formatDurationShort
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.security.securePopupProperties
-import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
+import com.ayomidade.journal.android.ui.theme.journalPreviewBodyStyleFor
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1145,7 +1146,7 @@ private fun VaultEntryCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = entry.body,
-                    style = JournalPreviewBodyStyle,
+                    style = journalPreviewBodyStyleFor(LocalAppLanguage.current.usesSystemDiacriticFonts),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,

@@ -43,6 +43,13 @@ data class BackupEntry(
     val updatedAt: Long,
     val pinnedAt: Long? = null,
     val hidden: Boolean = false,
+    val kind: String = "ENTRY",
+    val sealedUntil: String? = null,
+    val sealedAt: Long? = null,
+    val openedAt: Long? = null,
+    val openedEarly: Boolean = false,
+    val label: String? = null,
+    val moodNow: Int? = null,
 )
 
 @Serializable
@@ -84,6 +91,14 @@ data class BackupSettings(
     val writingReminderMinute: Int? = null,
     val writingReminderDays: List<Int>? = null,
     val backupReminderEnabled: Boolean? = null,
+    val letterNotificationHour: Int? = null,
+    val letterNotificationMinute: Int? = null,
+    val patternsEnabled: Boolean? = null,
+    val hiddenPatternTypes: List<String>? = null,
+    val weeklyReviewEnabled: Boolean? = null,
+    val weeklyReviewNotificationEnabled: Boolean? = null,
+    val weeklyReviewNotificationHour: Int? = null,
+    val weeklyReviewNotificationMinute: Int? = null,
 )
 
 @Serializable

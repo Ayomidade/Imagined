@@ -38,12 +38,14 @@ data class ExportOutcome(
     val entryCount: Int,
     val attachmentCount: Int,
     val format: ExportFormat,
+    val skippedSealedLetters: Int = 0,
 )
 
 sealed class ExportException(message: String, cause: Throwable? = null) : IOException(message, cause) {
     class AuthRequired : ExportException("Re-authentication is required before exporting")
     class VaultLocked : ExportException("Private vault is locked")
-    class EmptySelection : ExportException("No entries match the selected scope")
+    class EmptySelection(val skippedSealedLetters: Int = 0) : ExportException("No entries match the selected scope")
+    class SealedLetter : ExportException("Sealed letters cannot be exported until opened")
     class InsufficientSpace : ExportException("Not enough free storage space for export")
     class Cancelled : ExportException("Export cancelled")
     class IoError(cause: Throwable? = null) : ExportException("Failed to write export file", cause)

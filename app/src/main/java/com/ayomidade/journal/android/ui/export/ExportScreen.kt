@@ -84,7 +84,7 @@ fun ExportScreen(
     onSetExternalPickerActive: (Boolean) -> Unit,
     onBackupNow: () -> Unit,
     onBack: () -> Unit,
-    onExportFinished: (entryCount: Int) -> Unit,
+    onExportFinished: (entryCount: Int, skippedSealedLetters: Int) -> Unit,
     onExportCancelled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,8 +99,9 @@ fun ExportScreen(
     LaunchedEffect(state.completedCount) {
         val count = state.completedCount
         if (count != null) {
+            val skipped = state.completedSkippedLetters
             viewModel.consumeCompleted()
-            onExportFinished(count)
+            onExportFinished(count, skipped)
         }
     }
 
@@ -249,11 +250,16 @@ fun ExportScreen(
 
     val errorRes = state.errorRes
     if (errorRes != null) {
+        val errorMessage = if (state.errorArg != null) {
+            stringResource(errorRes, state.errorArg!!)
+        } else {
+            stringResource(errorRes)
+        }
         AlertDialog(
             onDismissRequest = viewModel::dismissError,
             properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.backup_error_title)) },
-            text = { Text(stringResource(errorRes)) },
+            text = { Text(errorMessage) },
             confirmButton = {
                 TextButton(
                     onClick = viewModel::dismissError,

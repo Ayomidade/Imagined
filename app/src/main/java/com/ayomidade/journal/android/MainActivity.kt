@@ -14,7 +14,7 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.fragment.app.FragmentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ayomidade.journal.android.media.MediaStore
@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 
-class MainActivity : FragmentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private val container: AppContainer
         get() = (application as VeloraApplication).container
@@ -206,6 +206,8 @@ class MainActivity : FragmentActivity() {
             ReminderContract.DESTINATION_NEW_ENTRY,
             ReminderContract.DESTINATION_SETTINGS,
             ReminderContract.DESTINATION_BACKUP_HEALTH,
+            ReminderContract.DESTINATION_LETTERS,
+            ReminderContract.DESTINATION_WEEKLY_REVIEW,
         )
     }
 }

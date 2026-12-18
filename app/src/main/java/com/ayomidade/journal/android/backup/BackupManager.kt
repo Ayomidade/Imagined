@@ -8,6 +8,7 @@ import com.ayomidade.journal.android.BuildConfig
 import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalDatabase
 import com.ayomidade.journal.android.data.local.SettingsRepository
+import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
@@ -342,7 +343,9 @@ class BackupManager(
             onProgress(BackupProgress(BackupStage.SAVING_SNAPSHOT, isCancellable = false))
             val (currentManifest, currentData) = snapshotJournal()
             snapshotAt = clockMillis()
-            snapshotEntryCount = currentData.entries.count { !it.hidden }
+            snapshotEntryCount = currentData.entries.count {
+                !it.hidden && !LetterStatusEvaluator.isUnopenedLetter(it.kind, it.openedAt)
+            }
             safetySnapshotStore.saveStaged(currentManifest, currentData)
             stagedSnapshot = true
         }
@@ -550,7 +553,9 @@ class BackupManager(
                 checkCancelled = { ctx.ensureActive() },
             )
 
-            val visibleCount = data.entries.count { !it.hidden }
+            val visibleCount = data.entries.count {
+                !it.hidden && !LetterStatusEvaluator.isUnopenedLetter(it.kind, it.openedAt)
+            }
             onVisibleCountCaptured(visibleCount)
             if (recordBackup) {
                 settingsRepository.recordBackup(manifest.createdAt, visibleCount)
@@ -754,6 +759,16 @@ class BackupManager(
             writingReminderMinute = restored?.writingReminderMinute,
             writingReminderDays = restored?.writingReminderDays?.toSet(),
             backupReminderEnabled = restored?.backupReminderEnabled,
+            letterNotificationHour = restored?.letterNotificationHour,
+            letterNotificationMinute = restored?.letterNotificationMinute,
+            patternsEnabled = restored?.patternsEnabled,
+            hiddenPatternTypes = restored?.hiddenPatternTypes?.mapNotNull {
+                com.ayomidade.journal.android.patterns.PatternType.fromStorage(it)
+            }?.toSet(),
+            weeklyReviewEnabled = restored?.weeklyReviewEnabled,
+            weeklyReviewNotificationEnabled = restored?.weeklyReviewNotificationEnabled,
+            weeklyReviewNotificationHour = restored?.weeklyReviewNotificationHour,
+            weeklyReviewNotificationMinute = restored?.weeklyReviewNotificationMinute,
         )
     }
 
@@ -771,6 +786,7 @@ class BackupManager(
         val entryUuidById = HashMap<Long, String>(snapshot.entries.size * 2)
         val backupEntries = snapshot.entries.map { e ->
             entryUuidById[e.id] = e.uuid
+            val isUnopened = LetterStatusEvaluator.isUnopenedLetter(e.kind, e.openedAt)
             BackupEntry(
                 uuid = e.uuid,
                 title = e.title,
@@ -779,8 +795,15 @@ class BackupManager(
                 entryDate = e.entryDate,
                 createdAt = e.createdAt,
                 updatedAt = e.updatedAt,
-                pinnedAt = if (e.hidden) null else e.pinnedAt,
-                hidden = e.hidden,
+                pinnedAt = if (e.hidden || isUnopened) null else e.pinnedAt,
+                hidden = if (isUnopened) false else e.hidden,
+                kind = e.kind,
+                sealedUntil = e.sealedUntil,
+                sealedAt = e.sealedAt,
+                openedAt = e.openedAt,
+                openedEarly = e.openedEarly,
+                label = e.label,
+                moodNow = e.moodNow,
             )
         }
         val tagUuidById = HashMap<Long, String>(snapshot.tags.size * 2)
@@ -854,6 +877,14 @@ class BackupManager(
                 writingReminderMinute = settings.writingReminderMinute,
                 writingReminderDays = settings.writingReminderDays.sorted(),
                 backupReminderEnabled = settings.backupReminderEnabled,
+                letterNotificationHour = settings.letterNotificationHour,
+                letterNotificationMinute = settings.letterNotificationMinute,
+                patternsEnabled = settings.patternsEnabled,
+                hiddenPatternTypes = settings.hiddenPatternTypes.map { it.storageKey }.sorted(),
+                weeklyReviewEnabled = settings.weeklyReviewEnabled,
+                weeklyReviewNotificationEnabled = settings.weeklyReviewNotificationEnabled,
+                weeklyReviewNotificationHour = settings.weeklyReviewNotificationHour,
+                weeklyReviewNotificationMinute = settings.weeklyReviewNotificationMinute,
             ),
         )
         return manifest to data

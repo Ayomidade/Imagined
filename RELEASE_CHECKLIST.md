@@ -4,21 +4,21 @@ Run these manual checks on a physical Android phone before publishing or install
 
 ## 1. Build, signing, and installation
 
-- [ ] Confirm the release APK was signed with the permanent upload keystore (`apksigner verify --print-certs app-release.apk`).
+- [ ] Confirm all three release APKs (`universal`, `armeabi-v7a`, `arm64-v8a`) were signed with the exact same permanent upload keystore (`apksigner verify --print-certs *.apk`) and have distinct `versionCode` values (`base * 10 + 0/1/2`).
 - [ ] Confirm release `applicationId` is `com.ayomidade.journal.android`, `versionCode` incremented, and `versionName` matches the release tag.
 - [ ] Fresh install: onboarding completes, 6-digit PIN setup succeeds, optional post-setup restore prompt appears, and app starts locked after force-stop and relaunch.
-- [ ] Upgrade install over the previous Phase 6 release: Room migrates cleanly from schema v6 to v7 (adding `backup_destinations`) with all existing entries (visible and hidden), tags, pins, templates, drafts, and attachments intact.
+- [ ] Upgrade install over the previous Phase 9 release: Room migrates cleanly from schema v8 to v9 (rebuilding the diacritic-folded `entries_fts` index and merging any tags that differ only by diacritics) with all existing entries (visible and hidden), letters, tags, pins, templates, drafts, attachments, and `backup_destinations` intact.
 - [ ] Side-by-side install: install `app-debug.apk` alongside `app-release.apk`. Confirm two launcher icons (`Velora Debug` and `Velora`), independent PINs/data, working camera capture (`FileProvider`), notifications, widget, and app shortcut on both.
 - [ ] Confirm in Android Settings > Apps > Velora > Permissions that no network/internet, storage, or camera permission is listed or requested.
 
-## 2. Encrypted backup and restore (format v4)
+## 2. Encrypted backup and restore (format v5)
 
-- [ ] Create a `.journalbackup` file with entries, pinned items, hidden vault entries, photos, voice notes, templates, and custom settings.
-- [ ] Confirm the backup reminder entry count in Settings reflects visible entries only.
+- [ ] Create a `.journalbackup` file with entries, pinned items, hidden vault entries, sealed and opened letters, photos, voice notes, templates, and custom settings.
+- [ ] Confirm the backup reminder entry count in Settings reflects visible non-letter and opened-letter entries only.
 - [ ] Restore the backup on a fresh install or secondary build via **Replace everything** (verify typing `REPLACE` is required) and confirm undo restores the prior state.
-- [ ] Restore via **Merge** and confirm newer `updatedAt` wins, combined pins stay visible, and nothing is deleted.
+- [ ] Restore via **Merge** and confirm newer `updatedAt` wins, combined pins stay visible, nothing is deleted, and an already-opened letter beats a sealed copy even with an older `updatedAt`.
 - [ ] Confirm restored hidden entries stay hidden until a new vault PIN is configured.
-- [ ] Confirm an older v1, v2, or v3 backup still restores cleanly.
+- [ ] Confirm an older v1, v2, v3, or v4 backup still restores cleanly.
 
 ## 2b. Backup destinations, cloud apps, automatic backups, and Privacy proof
 
@@ -67,3 +67,48 @@ Run these manual checks on a physical Android phone before publishing or install
 - [ ] Test with TalkBack enabled and with system font scale set to 200% and largest display size; verify no clipped buttons, all touch targets are at least 48dp, and every icon button has a clear spoken label.
 - [ ] Test with **Remove animations** enabled (reduced motion) and on a tablet/foldable or landscape split-screen layout.
 - [ ] Open **Settings > About** and **Open source licenses**; verify version, permissions list, and SQLCipher/OpenSSL notice render cleanly.
+
+## 7. Letters to future you
+
+- [ ] Compose a letter with a unique word in the title/body, a short label, and a photo or voice note; seal it for tomorrow and verify the honest non-cryptographic-lock note appears on the Review step and the `POST_NOTIFICATIONS` rationale appears on first seal.
+- [ ] Verify the **Letters to future you** screen shows only the label, sealed date, and countdown, and confirm searching for the unique word, browsing calendar, tags, insights, streaks, On this day, and storage totals show nothing from the sealed letter.
+- [ ] Verify Markdown and PDF bulk export skip the sealed letter and display the skipped-letter count.
+- [ ] Test **Postpone** (confirm earlier dates cannot be selected), cancel **Open early** before the 10-second countdown completes, and verify rolling the phone clock backwards does not re-seal a letter once ready or opened.
+- [ ] Advance the phone date to tomorrow (or the scheduled date) and verify the generic notification (`"A letter is waiting for you."`) arrives at the configured time with `VISIBILITY_SECRET` and no label, date, or count.
+- [ ] Open the ready letter, record an optional current mood (`moodNow`), confirm the calm reveal with elapsed time and media, test **Write a reply to your past self**, and verify the opened letter now appears in the timeline with the subtle envelope icon and in search, calendar, tags, and insights.
+- [ ] Verify **Delete** on a sealed letter requires typing `DELETE` and permanently deletes the letter and its media.
+
+## 8. Patterns and Your week
+
+- [ ] With fewer than 20 rated entries or fewer than 14 days, open **Insights > Patterns** and confirm the friendly progress empty state appears.
+- [ ] With 20+ rated entries across 14+ days, verify the **Patterns** timeline card appears and **Insights > Patterns** renders all qualifying cards with plain Compose charts, shape/text cues (not color alone), entry counts, and **Early signal** / **Steady pattern** labels.
+- [ ] Tap **How is this worked out?** on a card and confirm the bottom sheet shows the calculation explanation, time-zone note (for Time of day), and non-medical disclaimer, and respects `FLAG_SECURE` when screenshots are blocked.
+- [ ] Hide a pattern type, confirm it leaves both the tab and the timeline card when all are hidden, then restore it from **Hidden patterns**. Toggle **Patterns** off and on in **Settings > Journal**.
+- [ ] Verify hidden vault entries, sealed letters, drafts, and unrated entries never affect any pattern calculation or Your week card.
+- [ ] Verify **Your week** card appears from Sunday 18:00 through Monday, opens the 12-week review screen, handles partial and empty weeks kindly, respects Monday/Sunday week start, and offers **Write a reflection**.
+- [ ] Enable the optional Sunday evening **Your week** alert in **Settings > Journal > Reminders** (off by default) and confirm the notification uses `VISIBILITY_SECRET` and reads strictly `"Your week is ready."` with no numbers or moods.
+- [ ] Confirm Patterns and Your week remain readable at 200% font scale, in landscape, in light and dark themes, and with TalkBack enabled.
+
+## 9. Languages, local prompts, and diacritic search
+
+- [ ] Open **Settings > Appearance > Language** and switch through **Follow my phone**, **English**, **Nigerian Pidgin**, **Yorùbá**, **Igbo**, and **Hausa** (including on a phone whose system language settings do not list Nigerian Pidgin). Confirm the **Beta** badge appears on unreviewed languages.
+- [ ] Confirm switching languages keeps the app unlocked and preserves unsaved settings/state without crashing or locking back to the PIN gate.
+- [ ] Walk through Timeline, Calendar, Search, Editor, Insights/Patterns, Letters, Settings, and Privacy proof in each language. Confirm untranslated strings fall back cleanly to English with no raw format tokens (`%s`, `%1$d`) or missing-resource crashes.
+- [ ] Inspect Yorùbá, Igbo, and Hausa text on-device (`ṣ`, `ẹ`, `ọ`, `ụ`, `ɓ`, `ɗ`, `ƙ`, tone marks) to verify glyphs render cleanly with no missing-box placeholders or mixed baselines.
+- [ ] Confirm dates, times, and numbers format cleanly in Nigerian Pidgin (`pcm`) without ICU crashes or blank labels.
+- [ ] Confirm **Prompt of the day**, the editor's **Prompt** and **Template** pickers, and the **Your week** reflection prompt switch to the active language's local pack (and include the **Everyday life** theme in English).
+- [ ] Create entries containing `ṣe`, `ọdọ`, `ụlọ`, and `ɓaba`; verify searching `se`, `odo`, `ulo`, and `baba` finds them and highlights the matching word without stripping diacritics from the saved entry text.
+- [ ] Test tag creation, rename, and merge with diacritic variants (for example renaming `odo` to `ọdọ`); confirm the merge prompt appears and entries stay tagged without duplicates.
+
+## 10. Low-RAM and small-screen phones
+
+- [ ] Test on a real Android 8 or 9 phone with 2 GB RAM (or a 32-bit `armeabi-v7a` device): install the `armeabi-v7a` APK and confirm the SQLCipher-encrypted database opens cleanly on first launch and across restarts.
+- [ ] Repeat installation on an `arm64-v8a` phone with both the `arm64-v8a` APK and the `universal` APK.
+- [ ] Confirm **Lite mode** defaults to ON on the low-RAM phone and can be toggled off and back on in **Settings > Appearance > Lite mode** without crashes or missing images.
+- [ ] Measure real-device performance on the entry-level phone:
+  - [ ] Cold start time to the PIN gate (and check `VeloraApplication.lastStartupDurationMs` on a debug build).
+  - [ ] PIN unlock latency stays at or under 1 second on a newly calibrated PIN.
+  - [ ] Memory usage (PSS) while scrolling entries with multiple photo attachments stays stable in Lite mode.
+  - [ ] Inspect `logcat` on the debug build for any unexpected `StrictMode` warnings.
+- [ ] Test layouts on a `320dp` wide / `480x800` display in both portrait and landscape, and with 200% font scale: verify the PIN pad (`48dp` minimum keys), bottom navigation bar, Timeline cards, Editor toolbar, Settings language picker, and Lite mode switch have no clipped or overlapping text.
+

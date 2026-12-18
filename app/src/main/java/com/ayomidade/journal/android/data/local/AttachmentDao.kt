@@ -90,7 +90,7 @@ interface AttachmentDao {
                SUM(CASE WHEN a.type = 'audio' THEN 1 ELSE 0 END) AS audioCount
         FROM attachments a
         INNER JOIN entries e ON e.id = a.entryId
-        WHERE a.state = 'ACTIVE' AND e.hidden = 0
+        WHERE a.state = 'ACTIVE' AND e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)
         GROUP BY a.entryId
         """,
     )
@@ -149,11 +149,13 @@ interface AttachmentDao {
         FROM attachments a
         LEFT JOIN entries e ON e.id = a.entryId
         WHERE a.state = 'ACTIVE'
-          AND (a.draftKey IS NULL OR a.draftKey != -1)
+          AND (a.draftKey IS NULL OR a.draftKey NOT IN (-1, -2))
           AND (a.draftKey IS NULL OR NOT EXISTS (
-              SELECT 1 FROM entries eh WHERE eh.id = a.draftKey AND eh.hidden = 1
+              SELECT 1 FROM entries eh
+              WHERE eh.id = a.draftKey
+                AND (eh.hidden = 1 OR (eh.kind = 'LETTER' AND eh.openedAt IS NULL))
           ))
-          AND (e.id IS NULL OR e.hidden = 0)
+          AND (e.id IS NULL OR (e.hidden = 0 AND (e.kind != 'LETTER' OR e.openedAt IS NOT NULL)))
         """,
     )
     fun observeStorageStats(): Flow<MediaStorageStats>

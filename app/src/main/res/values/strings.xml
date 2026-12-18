@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="app_name">Velora</string>
     <string name="launcher_name">Velora</string>
     <string name="brand_mark_cd">VELORA emblem</string>
@@ -854,4 +854,322 @@
     <string name="privacy_proof_signature_unavailable">Unavailable on this device.</string>
     <string name="privacy_proof_copy_signature">Copy fingerprint</string>
     <string name="privacy_proof_signature_copied">Fingerprint copied.</string>
+
+    <!-- Phase 8: Letters to future you -->
+    <string name="reminder_channel_letters_name">Letters</string>
+    <string name="reminder_channel_letters_desc">Private alerts when a sealed letter is ready to open.</string>
+    <string name="letter_notification_title">VELORA</string>
+    <string name="letter_notification_body">A letter is waiting for you.</string>
+    <string name="reminders_letters_section">Letters</string>
+    <string name="reminders_letter_time_label">Letter notification time</string>
+    <string name="reminders_letter_time_subtitle">When a letter reaches its open date, you will see a generic alert with no label or count.</string>
+    <string name="reminders_letter_time_cd">Letter notification time, %1$s</string>
+    <string name="reminders_letter_picker_title">Choose letter alert time</string>
+
+    <string name="fab_menu_new_entry">New entry</string>
+    <string name="fab_menu_new_letter">Letter to future you</string>
+    <string name="fab_menu_open_cd">Create new entry or letter</string>
+
+    <string name="letters_card_title">Letters to future you</string>
+    <string name="letters_card_subtitle_empty">Seal a note for a future day.</string>
+    <string name="letters_card_subtitle_ready">A letter is waiting for you.</string>
+    <string name="letters_card_subtitle_ready_plural">%1$d letters are waiting for you.</string>
+    <string name="letters_card_subtitle_sealed_one">1 letter sealed</string>
+    <string name="letters_card_subtitle_sealed_plural">%1$d letters sealed</string>
+    <string name="letters_card_subtitle_opened_one">1 opened letter</string>
+    <string name="letters_card_subtitle_opened_plural">%1$d opened letters</string>
+    <string name="letters_card_cd">Open Letters to future you</string>
+
+    <string name="letters_screen_title">Letters to future you</string>
+    <string name="letters_screen_honest_note">Sealing is a promise to yourself, not a cryptographic lock. Anyone who changes the phone clock can reach a letter early.</string>
+    <string name="letters_empty_title">Write to a future day</string>
+    <string name="letters_empty_body">Seal a thought, question, or small time capsule until a date you choose. Until then, its contents stay hidden everywhere in VELORA.</string>
+    <string name="letters_action_write">Write a letter</string>
+    <string name="letters_section_ready">Waiting for you</string>
+    <string name="letters_section_sealed">Sealed</string>
+    <string name="letters_section_opened">Opened</string>
+    <string name="letters_badge_sealed">Sealed</string>
+    <string name="letters_badge_opened">Opened</string>
+    <string name="letters_badge_opened_early">Opened early</string>
+    <string name="letters_row_written_on">Written %1$s</string>
+    <string name="letters_row_opens_on">Opens %1$s</string>
+    <string name="letters_row_days_left_one">1 day left</string>
+    <string name="letters_row_days_left_plural">%1$d days left</string>
+    <string name="letters_row_sealed_cd">Sealed letter written %1$s, opens %2$s</string>
+    <string name="letters_row_ready_cd">Ready letter written %1$s, tap to open</string>
+    <string name="letters_row_opened_cd">Opened letter written %1$s, tap to read</string>
+    <string name="letters_action_open_now">Open</string>
+    <string name="letters_action_read">Read</string>
+
+    <string name="letter_sealed_sheet_title">Sealed letter</string>
+    <string name="letter_sealed_sheet_hidden_note">Its title, text, mood, tags, and attachments stay hidden until you open it.</string>
+    <string name="letter_sealed_action_postpone">Postpone open date</string>
+    <string name="letter_sealed_action_open_early">Open early</string>
+    <string name="letter_sealed_action_delete">Delete letter</string>
+    <string name="letter_postponed_snackbar">Open date moved to %1$s.</string>
+    <string name="letter_postpone_invalid">Choose a later date than the current open date.</string>
+    <string name="letter_deleted_snackbar">Letter deleted.</string>
+
+    <string name="letter_early_open_title">Open early?</string>
+    <string name="letter_early_open_body">You can open it now, but it will not feel the same as waiting.</string>
+    <string name="letter_early_open_wait">Wait %1$d seconds before continuing.</string>
+    <string name="letter_early_open_ready">Type this exact phrase to open it early:</string>
+    <string name="letter_early_open_phrase">I want to open this letter early</string>
+    <string name="letter_early_open_input_label">Confirmation phrase</string>
+    <string name="letter_early_open_confirm">Open letter</string>
+
+    <string name="letter_delete_title">Delete letter?</string>
+    <string name="letter_delete_body">This permanently removes the letter and any photos or voice notes attached to it. Type DELETE to confirm.</string>
+    <string name="letter_delete_input_label">Type DELETE</string>
+    <string name="letter_delete_confirm">Delete</string>
+
+    <string name="letter_composer_title">Write a letter</string>
+    <string name="letter_composer_step_write">Write</string>
+    <string name="letter_composer_step_schedule">Date</string>
+    <string name="letter_composer_step_review">Seal</string>
+    <string name="letter_composer_title_label">Title (optional)</string>
+    <string name="letter_composer_title_placeholder">Dear future me</string>
+    <string name="letter_composer_body_label">Your letter</string>
+    <string name="letter_composer_body_placeholder">What do you want your future self to remember?</string>
+    <string name="letter_composer_prompts_button">Prompts</string>
+    <string name="letter_composer_prompts_sheet_title">Letter prompts</string>
+    <string name="letter_composer_next">Next</string>
+    <string name="letter_composer_back">Back</string>
+    <string name="letter_composer_seal_button">Seal letter</string>
+    <string name="letter_composer_label_field">Short label visible while sealed (optional)</string>
+    <string name="letter_composer_label_placeholder">For when I turn 30</string>
+    <string name="letter_composer_open_date_heading">When should it open?</string>
+    <string name="letter_composer_preset_1m">1 month</string>
+    <string name="letter_composer_preset_6m">6 months</string>
+    <string name="letter_composer_preset_1y">1 year</string>
+    <string name="letter_composer_preset_5y">5 years</string>
+    <string name="letter_composer_custom_date">Pick a date</string>
+    <string name="letter_composer_date_bounds">Choose a date from tomorrow up to 10 years away.</string>
+    <string name="letter_composer_review_heading">Ready to seal?</string>
+    <string name="letter_composer_review_body">Once sealed, only the future you can read this.</string>
+    <string name="letter_composer_review_promise">Sealing is a promise to yourself, not a cryptographic lock, because anyone can change the phone clock.</string>
+    <string name="letter_composer_review_open_date">Opens on %1$s</string>
+    <string name="letter_composer_review_label">Visible label: %1$s</string>
+    <string name="letter_composer_review_no_label">No visible label</string>
+    <string name="letter_composer_seal_confirm_title">Seal this letter?</string>
+    <string name="letter_composer_seal_confirm_body">Once sealed, only the future you can read this. You will not be able to edit it, search it, or see its text until it opens.</string>
+    <string name="letter_composer_seal_confirm_button">Seal it</string>
+    <string name="letter_composer_sealed_snackbar">Letter sealed until %1$s.</string>
+    <string name="letter_composer_discard_title">Discard letter draft?</string>
+    <string name="letter_composer_discard_body">You can keep editing, save this draft for later, or discard it.</string>
+    <string name="letter_composer_keep_draft">Save draft</string>
+    <string name="letter_composer_discard">Discard</string>
+    <string name="letter_composer_empty_error">Write something before sealing your letter.</string>
+    <string name="letter_composer_mood_label">How are you feeling today?</string>
+    <string name="letter_notif_prompt_title">Let you know when it opens?</string>
+    <string name="letter_notif_prompt_body">VELORA can show a private notification on the day your letter is ready. It only says \"A letter is waiting for you.\" with no label or details.</string>
+    <string name="letter_notif_prompt_allow">Allow alerts</string>
+    <string name="letter_notif_prompt_skip">Not now</string>
+
+    <string name="letter_opening_title">A letter from you</string>
+    <string name="letter_opening_mood_prompt">How are you feeling now?</string>
+    <string name="letter_opening_mood_skip">Skip</string>
+    <string name="letter_opening_mood_continue">Open letter</string>
+    <string name="letter_opening_header">You wrote this on %1$s, %2$s ago</string>
+    <string name="letter_opening_header_today">You wrote this on %1$s</string>
+    <string name="letter_opening_elapsed_days_one">1 day</string>
+    <string name="letter_opening_elapsed_days_plural">%1$d days</string>
+    <string name="letter_opening_elapsed_months_one">1 month</string>
+    <string name="letter_opening_elapsed_months_plural">%1$d months</string>
+    <string name="letter_opening_elapsed_years_one">1 year</string>
+    <string name="letter_opening_elapsed_years_plural">%1$d years</string>
+    <string name="letter_opening_action_reply">Write a reply to your past self</string>
+    <string name="letter_opening_action_new_letter">Write a new letter</string>
+    <string name="letter_opening_action_done">Done</string>
+    <string name="letter_opening_not_found">This letter could not be found.</string>
+    <string name="letter_reply_heading">Reply to your letter from %1$s</string>
+
+    <string name="letter_timeline_icon_cd">Opened letter</string>
+    <string name="export_done_with_skipped_letters">Exported %1$d entries (%2$d sealed letter skipped).</string>
+    <string name="export_done_with_skipped_letters_plural">Exported %1$d entries (%2$d sealed letters skipped).</string>
+    <string name="export_error_sealed_letter">Sealed letters cannot be exported until they are opened.</string>
+    <string name="export_error_empty_skipped_letters">No entries to export (%1$d sealed letter skipped).</string>
+    <string name="export_error_empty_skipped_letters_plural">No entries to export (%1$d sealed letters skipped).</string>
+
+    <string name="letter_prompt_1">What is taking up most of your mind right now?</string>
+    <string name="letter_prompt_2">Describe one small thing from today that you do not want to forget.</string>
+    <string name="letter_prompt_3">What do you hope has shifted by the time you read this?</string>
+    <string name="letter_prompt_4">What advice would you gently offer your future self?</string>
+    <string name="letter_prompt_5">Who feels closest to you in this season, and why?</string>
+    <string name="letter_prompt_6">What are you proud of surviving or building lately?</string>
+    <string name="letter_prompt_7">What fear feels huge today that might look smaller later?</string>
+    <string name="letter_prompt_8">What ordinary routine is quietly holding your days together?</string>
+    <string name="letter_prompt_9">If your future self only remembers one feeling from this week, what should it be?</string>
+    <string name="letter_prompt_10">Write a question you want your future self to answer.</string>
+
+    <!-- Phase 9: Patterns and Your Week -->
+    <string name="insights_tab_overview">Overview</string>
+    <string name="insights_tab_patterns">Patterns</string>
+
+    <string name="patterns_confidence_early">Early signal</string>
+    <string name="patterns_confidence_steady">Steady pattern</string>
+    <string name="patterns_how_it_works_button">How is this worked out?</string>
+    <string name="patterns_hide_button">Hide this pattern</string>
+    <string name="patterns_show_button">Show again</string>
+    <string name="patterns_hidden_section_title">Hidden patterns</string>
+
+    <plurals name="patterns_based_on_entries">
+        <item quantity="one">Based on %1$d entry</item>
+        <item quantity="other">Based on %1$d entries</item>
+    </plurals>
+
+    <string name="patterns_disabled_title">Patterns are turned off</string>
+    <string name="patterns_disabled_body">You can turn Patterns back on anytime in Settings under Journal.</string>
+    <string name="patterns_disabled_action">Turn on Patterns</string>
+
+    <string name="patterns_empty_title">Not enough notes yet</string>
+    <string name="patterns_empty_body">Patterns appear gently once you have at least 20 mood-rated entries across 14 days.</string>
+    <plurals name="patterns_empty_progress_entries">
+        <item quantity="one">%1$d of %2$d rated entry</item>
+        <item quantity="other">%1$d of %2$d rated entries</item>
+    </plurals>
+    <plurals name="patterns_empty_progress_days">
+        <item quantity="one">%1$d of %2$d day</item>
+        <item quantity="other">%1$d of %2$d days</item>
+    </plurals>
+
+    <string name="patterns_all_hidden_title">All patterns are hidden</string>
+    <string name="patterns_all_hidden_body">Restore any pattern type below whenever you feel curious again.</string>
+
+    <string name="patterns_wellbeing_support">You have had several tougher days in a row. If it feels right, consider sharing how you are doing with someone you trust.</string>
+
+    <string name="patterns_card_tags_title">Tags and lighter days</string>
+    <string name="patterns_tag_lift_early">Days with \"%1$s\" tend to be lighter for you. This is an early signal based on %2$d entries.</string>
+    <string name="patterns_tag_lift_steady">Days with \"%1$s\" tend to be lighter for you. This is a steady pattern based on %2$d entries.</string>
+    <string name="patterns_tag_weigh_early">Days with \"%1$s\" tend to feel heavier for you. This is an early signal based on %2$d entries.</string>
+    <string name="patterns_tag_weigh_steady">Days with \"%1$s\" tend to feel heavier for you. This is a steady pattern based on %2$d entries.</string>
+    <string name="patterns_tag_chart_with">With tag</string>
+    <string name="patterns_tag_chart_without">Without</string>
+    <string name="patterns_tag_chart_cd">Average mood for %1$s: %2$s with tag across %3$d entries, versus %4$s without.</string>
+    <string name="patterns_tag_how_body">For each tag with at least 5 mood-rated entries, VELORA compares the average mood on entries with that tag against entries without it. A tag only appears when the difference is at least 0.4 mood points. It is labeled a Steady pattern when there are at least 12 entries with the tag and the same direction appears in both halves of your notes.</string>
+
+    <string name="patterns_card_weekdays_title">Days of the week</string>
+    <string name="patterns_weekdays_summary">Your lightest days often fall on %1$s, and tougher ones on %2$s.</string>
+    <string name="patterns_weekdays_even">Your average mood looks fairly steady across the days of the week.</string>
+    <string name="patterns_weekdays_chart_cd">Average mood by weekday. Lightest is %1$s (%2$s), toughest is %3$s (%4$s).</string>
+    <string name="patterns_weekdays_even_cd">Average mood by weekday is fairly even across all seven days.</string>
+    <string name="patterns_weekdays_how_body">Compares average mood across each day of the week using your plain entry dates, so time zones never shift a day. Shown only when every weekday has at least 3 mood-rated entries.</string>
+
+    <string name="patterns_card_time_of_day_title">Time of day</string>
+    <string name="patterns_time_morning">Morning</string>
+    <string name="patterns_time_afternoon">Afternoon</string>
+    <string name="patterns_time_evening">Evening</string>
+    <string name="patterns_time_night">Night</string>
+    <string name="patterns_time_summary">Entries written in the %1$s tend to feel lighter than those written in the %2$s.</string>
+    <string name="patterns_time_even">Your mood looks fairly even across the times of day you write.</string>
+    <string name="patterns_time_zone_note">Based on your current time zone (%1$s). Older entries are grouped using this zone.</string>
+    <string name="patterns_time_chart_cd">Average mood by time of day using %1$s. %2$s</string>
+    <string name="patterns_time_how_body">Groups mood-rated entries by the hour each entry was created in your current device time zone: Morning (5 AM to 11 AM), Afternoon (12 PM to 4 PM), Evening (5 PM to 8 PM), and Night (9 PM to 4 AM). Because VELORA does not store your past time zone, older entries use your current zone.</string>
+
+    <string name="patterns_card_rhythm_title">Writing rhythm</string>
+    <string name="patterns_rhythm_weeks_summary">Weeks with 4 or more writing days average %1$s, compared with %2$s in quieter weeks. This does not mean writing frequency causes a mood shift.</string>
+    <string name="patterns_rhythm_length_summary">On lighter days your entries average %1$s words, compared with %2$s words on tougher days.</string>
+    <string name="patterns_rhythm_busy_label">4+ days</string>
+    <string name="patterns_rhythm_quiet_label">1 to 3 days</string>
+    <string name="patterns_rhythm_lighter_label">Lighter days</string>
+    <string name="patterns_rhythm_tougher_label">Tougher days</string>
+    <string name="patterns_rhythm_chart_cd">Writing rhythm comparison showing average mood in busier versus quieter weeks and average word length on lighter versus tougher days.</string>
+    <string name="patterns_rhythm_how_body">Compares average mood in weeks where you wrote on 4 or more days against weeks with fewer than 4 writing days, and average word count on lighter days (mood 4 or 5) versus tougher days (mood 1 or 2). These are observations from your notes, not cause and effect.</string>
+
+    <string name="patterns_card_recovery_title">After tougher days</string>
+    <plurals name="patterns_recovery_summary">
+        <item quantity="one">Your tougher days have usually passed within about %1$d day.</item>
+        <item quantity="other">Your tougher days have usually passed within about %1$d days.</item>
+    </plurals>
+    <string name="patterns_recovery_detail">Based on %1$d stretches (shortest %2$d, longest %3$d days).</string>
+    <string name="patterns_recovery_chart_cd">Recent stretches after a tougher day: average %1$s days until a day with mood 3 or higher, across %2$d stretches.</string>
+    <string name="patterns_recovery_how_body">Counts how many calendar days pass from the start of a tougher day (daily average mood 1 or 2) until the next day with an average mood of 3 or higher. Shown once there are at least 5 completed stretches.</string>
+
+    <string name="patterns_card_months_title">This month versus last month</string>
+    <string name="patterns_months_summary_both">So far %1$s averages %2$s (%3$d entries, %4$d days), compared with %5$s in %6$s (%7$d entries, %8$d days).</string>
+    <string name="patterns_months_summary_current_only">So far %1$s has %2$d entries across %3$d days. There are no rated entries in %4$s yet to compare.</string>
+    <string name="patterns_months_summary_prev_only">No rated entries yet in %1$s. Last month (%2$s) averaged %3$s across %4$d days.</string>
+    <string name="patterns_months_avg_mood">Avg mood</string>
+    <string name="patterns_months_days">Days</string>
+    <string name="patterns_months_entries">Entries</string>
+    <string name="patterns_months_chart_cd">Month comparison between %1$s and %2$s showing average mood, writing days, and entries.</string>
+    <string name="patterns_months_how_body">Compares your current calendar month so far against the previous full calendar month across average mood, distinct days written, and total mood-rated entries.</string>
+
+    <string name="patterns_how_disclaimer">Patterns only describe your own notes using simple on-device statistics. Nothing is sent anywhere, and this is not medical advice.</string>
+    <string name="patterns_how_formula_label">How it is calculated</string>
+    <string name="patterns_how_confidence_label">Confidence labels</string>
+    <string name="patterns_how_confidence_body">Early signal means fewer entries or a pattern that has not stayed consistent yet. Steady pattern means enough entries (usually at least 12 per group) and a consistent direction across both halves of your notes.</string>
+
+    <string name="home_patterns_card_title">Patterns in your notes</string>
+    <string name="home_patterns_card_cta">Explore Patterns</string>
+    <string name="home_patterns_card_tag_summary">Days with \"%1$s\" tend to feel lighter.</string>
+    <string name="home_patterns_card_weekday_summary">Lightest days often fall on %1$s.</string>
+    <string name="home_patterns_card_default_summary">See gentle summaries from %1$d rated entries.</string>
+
+    <string name="home_weekly_review_card_title">Your week is ready</string>
+    <plurals name="home_weekly_review_days">
+        <item quantity="one">You wrote on %1$d day</item>
+        <item quantity="other">You wrote on %1$d days</item>
+    </plurals>
+    <string name="home_weekly_review_empty">A quiet week. Open to see a gentle question for the week ahead.</string>
+    <string name="home_weekly_review_cta">Open Your week</string>
+
+    <string name="weekly_review_title">Your week</string>
+    <string name="weekly_review_current_badge">This week so far</string>
+    <string name="weekly_review_date_range">%1$s to %2$s</string>
+    <string name="weekly_review_empty_title">A quiet week</string>
+    <string name="weekly_review_empty_body">Nothing written this week, and that is completely okay. Take a quiet moment whenever you are ready.</string>
+    <plurals name="weekly_review_days_written">
+        <item quantity="one">%1$d of %2$d day written</item>
+        <item quantity="other">%1$d of %2$d days written</item>
+    </plurals>
+    <plurals name="weekly_review_entries_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <string name="weekly_review_mood_label">Average mood</string>
+    <string name="weekly_review_mood_none">No mood</string>
+    <string name="weekly_review_mood_vs_last">vs %1$s last week</string>
+    <string name="weekly_review_mood_no_prev">No prior week mood yet</string>
+    <string name="weekly_review_lightest_day">Lightest day</string>
+    <string name="weekly_review_most_used_tag">Most used tag</string>
+    <string name="weekly_review_question_label">A question to sit with</string>
+    <string name="weekly_review_write_reflection">Write a reflection</string>
+    <string name="weekly_review_history_title">Past 12 weeks</string>
+    <string name="weekly_review_history_empty">No entries</string>
+    <string name="weekly_review_history_mood">Mood %1$s</string>
+    <string name="weekly_review_history_tag">Top tag: %1$s</string>
+
+    <string name="settings_patterns_title">Patterns</string>
+    <string name="settings_patterns_subtitle">Show gentle on-device statistics inside Insights and on the timeline</string>
+    <string name="settings_weekly_review_title">Your week</string>
+    <string name="settings_weekly_review_subtitle">Show the weekly review card starting Sunday evening</string>
+    <string name="settings_open_weekly_review_title">Open Your week</string>
+    <string name="settings_open_weekly_review_subtitle">Review the last 12 weeks and a gentle reflection prompt</string>
+
+    <string name="reminders_weekly_review_section">Your week</string>
+    <string name="reminders_weekly_review_toggle_title">Sunday evening alert</string>
+    <string name="reminders_weekly_review_toggle_subtitle">Optional generic reminder with no numbers or moods</string>
+    <string name="reminders_weekly_review_time_label">Alert time (Sundays)</string>
+    <string name="reminder_channel_weekly_review_name">Your week</string>
+    <string name="reminder_channel_weekly_review_desc">Optional Sunday evening notice when your weekly review is ready</string>
+    <string name="weekly_review_notification_title">VELORA</string>
+    <string name="weekly_review_notification_body">Your week is ready.</string>
+
+    <!-- Phase 10: Languages, Local Prompts, and Lite Mode -->
+    <string name="settings_language_title">Language</string>
+    <string name="language_follow_phone">Follow my phone</string>
+    <string name="language_english">English</string>
+    <string name="language_pidgin">Nigerian Pidgin</string>
+    <string name="language_yoruba">Yorùbá</string>
+    <string name="language_igbo">Igbo</string>
+    <string name="language_hausa">Hausa</string>
+    <string name="language_beta_badge">Beta</string>
+    <string name="language_with_beta">%1$s (Beta)</string>
+
+    <string name="settings_lite_mode_title">Lite mode</string>
+    <string name="settings_lite_mode_subtitle">Shorter animations, smaller photo cache, and lighter memory use</string>
+    <string name="settings_lite_mode_subtitle_auto_on">Turned on automatically for this phone. Shorter animations and smaller photo cache.</string>
+
+    <string name="prompt_theme_everyday_life">Everyday life</string>
 </resources>

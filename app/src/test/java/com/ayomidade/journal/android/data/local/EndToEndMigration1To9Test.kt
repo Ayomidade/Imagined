@@ -19,7 +19,7 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35, 36])
-class EndToEndMigration1To7Test {
+class EndToEndMigration1To9Test {
 
     @get:Rule
     val helper = MigrationTestHelper(
@@ -28,12 +28,11 @@ class EndToEndMigration1To7Test {
     )
 
     @Test
-    fun migrate1To7_fullChainPreservesEntriesTagsDraftsAndAddsBackupDestinations() {
-        val dbName = "migration_e2e_1_7_${UUID.randomUUID()}.db"
+    fun migrate1To9_fullChainPreservesEntriesTagsDraftsAndRebuildsNormalizedFts() {
+        val dbName = "migration_e2e_1_9_${UUID.randomUUID()}.db"
         helper.createDatabase(dbName, 1).use { db ->
             db.execSQL("PRAGMA foreign_keys = ON")
             seedV1Data(db)
-            // Legacy placeholder attachment row from v1 (unused before Phase 3; dropped by MIGRATION_2_3).
             db.insert(
                 "attachments",
                 SQLiteDatabase.CONFLICT_ABORT,
@@ -51,13 +50,13 @@ class EndToEndMigration1To7Test {
 
         helper.runMigrationsAndValidate(
             dbName,
-            7,
+            9,
             true,
             *DatabaseMigrations.ALL_MIGRATIONS,
         ).use { db ->
             val entryUuids = mutableSetOf<String>()
             db.query(
-                "SELECT id, uuid, title, body, mood, entryDate, pinnedAt, hidden FROM entries ORDER BY id ASC",
+                "SELECT id, uuid, title, body, mood, entryDate, pinnedAt, hidden, kind, sealedUntil, openedAt, openedEarly, label, moodNow FROM entries ORDER BY id ASC",
             ).use { c ->
                 assertEquals(2, c.count)
                 assertTrue(c.moveToFirst())
@@ -71,6 +70,12 @@ class EndToEndMigration1To7Test {
                 assertEquals("2025-05-01", c.getString(5))
                 assertTrue(c.isNull(6))
                 assertEquals(0, c.getInt(7))
+                assertEquals("ENTRY", c.getString(8))
+                assertTrue(c.isNull(9))
+                assertTrue(c.isNull(10))
+                assertEquals(0, c.getInt(11))
+                assertTrue(c.isNull(12))
+                assertTrue(c.isNull(13))
 
                 assertTrue(c.moveToNext())
                 assertEquals(2L, c.getLong(0))
@@ -79,6 +84,7 @@ class EndToEndMigration1To7Test {
                 entryUuids.add(uuid2)
                 assertEquals("Second note", c.getString(2))
                 assertEquals(0, c.getInt(7))
+                assertEquals("ENTRY", c.getString(8))
             }
             assertEquals(2, entryUuids.size)
 
@@ -106,12 +112,19 @@ class EndToEndMigration1To7Test {
                 assertEquals(0, c.getInt(0))
             }
 
+            // Both v1 entries are indexed in entries_fts after 8 -> 9 rebuild.
+            db.query("SELECT COUNT(*) FROM entries_fts").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(2, c.getInt(0))
+            }
+
             val entryIndexes = indexNames(db, "entries")
             assertTrue(entryIndexes.contains("index_entries_uuid"))
             assertTrue(entryIndexes.contains("index_entries_entryDate_mood"))
             assertTrue(entryIndexes.contains("index_entries_entryDate_createdAt_id"))
             assertTrue(entryIndexes.contains("index_entries_pinnedAt"))
             assertTrue(entryIndexes.contains("index_entries_hidden"))
+            assertTrue(entryIndexes.contains("index_entries_kind_openedAt_sealedUntil"))
 
             val destIndexes = indexNames(db, "backup_destinations")
             assertTrue(destIndexes.contains("index_backup_destinations_uri"))
@@ -152,8 +165,8 @@ class EndToEndMigration1To7Test {
     }
 
     @Test
-    fun migrate1To3To7_preservesV3AttachmentThroughLatestVersion() {
-        val dbName = "migration_e2e_1_3_7_${UUID.randomUUID()}.db"
+    fun migrate1To3To9_preservesV3AttachmentThroughLatestVersion() {
+        val dbName = "migration_e2e_1_3_9_${UUID.randomUUID()}.db"
         val attachmentUuid = UUID.randomUUID().toString()
 
         helper.createDatabase(dbName, 1).use { db ->
@@ -192,12 +205,14 @@ class EndToEndMigration1To7Test {
 
         helper.runMigrationsAndValidate(
             dbName,
-            7,
+            9,
             true,
             DatabaseMigrations.MIGRATION_3_4,
             DatabaseMigrations.MIGRATION_4_5,
             DatabaseMigrations.MIGRATION_5_6,
             DatabaseMigrations.MIGRATION_6_7,
+            DatabaseMigrations.MIGRATION_7_8,
+            DatabaseMigrations.MIGRATION_8_9,
         ).use { db ->
             db.query("SELECT uuid, entryId, type, durationMs, state FROM attachments").use { c ->
                 assertEquals(1, c.count)
@@ -208,7 +223,7 @@ class EndToEndMigration1To7Test {
                 assertEquals(42_000L, c.getLong(3))
                 assertEquals("ACTIVE", c.getString(4))
             }
-            db.query("SELECT COUNT(*) FROM entries WHERE hidden = 0").use { c ->
+            db.query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND kind = 'ENTRY'").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals(2, c.getInt(0))
             }
@@ -219,6 +234,10 @@ class EndToEndMigration1To7Test {
             db.query("SELECT COUNT(*) FROM backup_destinations").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals(0, c.getInt(0))
+            }
+            db.query("SELECT rowid FROM entries_fts WHERE entries_fts MATCH 'odo*'").use { c ->
+                assertTrue("Expected diacritic-folded match for v1 entry 2", c.moveToFirst())
+                assertEquals(2L, c.getLong(0))
             }
         }
     }
@@ -243,7 +262,7 @@ class EndToEndMigration1To7Test {
             ContentValues().apply {
                 put("id", 2L)
                 put("title", "Second note")
-                put("body", "Another v1 day.")
+                put("body", "Visited ọdọ̀ on another v1 day.")
                 put("mood", 3)
                 put("entryDate", "2025-05-02")
                 put("createdAt", 1_700_000_004_000L)

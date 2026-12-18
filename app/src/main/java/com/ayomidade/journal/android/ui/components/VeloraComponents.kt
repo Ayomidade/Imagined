@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
+import com.ayomidade.journal.android.ui.theme.LocalLiteMode
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import com.ayomidade.journal.android.ui.theme.SpaceGroteskFontFamily
 import com.ayomidade.journal.android.ui.theme.VeloraAmber
@@ -111,6 +112,9 @@ fun Modifier.veloraPressScale(
 fun Modifier.veloraAmbientBackground(
     animated: Boolean = false,
 ): Modifier = composed {
+    if (LocalLiteMode.current) {
+        return@composed this.background(VeloraMidnight)
+    }
     val reducedMotion = LocalReducedMotion.current
     val phase = if (animated && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "velora_ambient")
@@ -180,33 +184,38 @@ fun Modifier.veloraHeaderGlow(
     purple: Color,
     blue: Color,
     amber: Color,
-): Modifier = drawBehind {
-    val w = size.width
-    val h = size.height
-    val primaryAlpha = if (isDark) 0.22f else 0.10f
-    val secondaryAlpha = if (isDark) 0.14f else 0.07f
-    val warmAlpha = if (isDark) 0.09f else 0.05f
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(purple.copy(alpha = primaryAlpha), Color.Transparent),
-            center = Offset(w * 0.12f, h * 0.05f),
-            radius = w * 0.72f,
-        ),
-    )
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(blue.copy(alpha = secondaryAlpha), Color.Transparent),
-            center = Offset(w * 0.92f, h * 0.20f),
-            radius = w * 0.58f,
-        ),
-    )
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(amber.copy(alpha = warmAlpha), Color.Transparent),
-            center = Offset(w * 0.60f, -h * 0.20f),
-            radius = w * 0.45f,
-        ),
-    )
+): Modifier = composed {
+    if (LocalLiteMode.current) {
+        return@composed this
+    }
+    drawBehind {
+        val w = size.width
+        val h = size.height
+        val primaryAlpha = if (isDark) 0.22f else 0.10f
+        val secondaryAlpha = if (isDark) 0.14f else 0.07f
+        val warmAlpha = if (isDark) 0.09f else 0.05f
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(purple.copy(alpha = primaryAlpha), Color.Transparent),
+                center = Offset(w * 0.12f, h * 0.05f),
+                radius = w * 0.72f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(blue.copy(alpha = secondaryAlpha), Color.Transparent),
+                center = Offset(w * 0.92f, h * 0.20f),
+                radius = w * 0.58f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(amber.copy(alpha = warmAlpha), Color.Transparent),
+                center = Offset(w * 0.60f, -h * 0.20f),
+                radius = w * 0.45f,
+            ),
+        )
+    }
 }
 
 /**
@@ -221,13 +230,14 @@ fun VeloraPortraitAvatar(
     decorative: Boolean = false,
 ) {
     val cd = if (decorative) null else stringResource(R.string.brand_portrait_cd)
+    val effectiveGlow = showGlowRing && !LocalLiteMode.current
     val ringWidth = (size * 0.032f).coerceIn(2.dp, 3.5.dp)
-    val innerPadding = if (showGlowRing) ringWidth + 2.dp else 0.dp
+    val innerPadding = if (effectiveGlow) ringWidth + 2.dp else 0.dp
     Box(
         modifier = modifier
             .size(size)
             .then(
-                if (showGlowRing) {
+                if (effectiveGlow) {
                     Modifier.drawBehind {
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -253,7 +263,7 @@ fun VeloraPortraitAvatar(
                 .size(size)
                 .clip(CircleShape)
                 .then(
-                    if (showGlowRing) {
+                    if (effectiveGlow) {
                         Modifier
                             .background(
                                 Brush.sweepGradient(
@@ -436,6 +446,7 @@ fun VeloraGradientButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
 ) {
     val accents = LocalBrandAccents.current
+    val liteMode = LocalLiteMode.current
     val reducedMotion = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val activeBrush = Brush.horizontalGradient(
@@ -454,7 +465,11 @@ fun VeloraGradientButton(
             .defaultMinSize(minWidth = 64.dp, minHeight = minHeight.coerceAtLeast(48.dp))
             .clip(shape)
             .then(
-                if (enabled) Modifier.background(activeBrush) else Modifier.background(disabledColor),
+                when {
+                    !enabled -> Modifier.background(disabledColor)
+                    liteMode -> Modifier.background(accents.purple)
+                    else -> Modifier.background(activeBrush)
+                },
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -510,6 +525,7 @@ fun VeloraGradientFab(
     cornerRadius: Dp = 18.dp,
 ) {
     val accents = LocalBrandAccents.current
+    val liteMode = LocalLiteMode.current
     val reducedMotion = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(cornerRadius)
@@ -519,17 +535,29 @@ fun VeloraGradientFab(
         modifier = modifier
             .veloraPressScale(interactionSource, reducedMotion, pressedScale = 0.94f)
             .size(safeSize)
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                ambientColor = accents.purple,
-                spotColor = accents.blue,
+            .then(
+                if (liteMode) {
+                    Modifier
+                } else {
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = shape,
+                        ambientColor = accents.purple,
+                        spotColor = accents.blue,
+                    )
+                },
             )
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(accents.purple, accents.blue),
-                ),
+            .then(
+                if (liteMode) {
+                    Modifier.background(accents.purple)
+                } else {
+                    Modifier.background(
+                        Brush.linearGradient(
+                            colors = listOf(accents.purple, accents.blue),
+                        ),
+                    )
+                },
             )
             .border(
                 width = 1.dp,

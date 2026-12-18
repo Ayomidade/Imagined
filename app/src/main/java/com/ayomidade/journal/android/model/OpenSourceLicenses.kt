@@ -57,6 +57,13 @@ This product includes software developed by the OpenSSL Project for use in the O
             copyright = AOSP_COPYRIGHT,
         ),
         LicenseEntry(
+            name = "AndroidX AppCompat",
+            coordinate = "androidx.appcompat:appcompat",
+            version = "1.7.1",
+            licenseName = APACHE_2,
+            copyright = AOSP_COPYRIGHT,
+        ),
+        LicenseEntry(
             name = "AndroidX Biometric",
             coordinate = "androidx.biometric:biometric",
             version = "1.1.0",

@@ -29,9 +29,12 @@ import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MailLock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +90,7 @@ import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.MediaStorageStats
 import com.ayomidade.journal.android.model.PinToggleResult
 import com.ayomidade.journal.android.model.UserSettings
+import com.ayomidade.journal.android.model.formatMedium
 import com.ayomidade.journal.android.reminders.ReminderContract
 import com.ayomidade.journal.android.security.BiometricAvailability
 import com.ayomidade.journal.android.security.BiometricHelper
@@ -114,7 +118,16 @@ import com.ayomidade.journal.android.ui.export.ExportViewModel
 import com.ayomidade.journal.android.ui.home.HomeScreen
 import com.ayomidade.journal.android.ui.home.HomeViewModel
 import com.ayomidade.journal.android.ui.insights.InsightsScreen
+import com.ayomidade.journal.android.ui.insights.InsightsTab
 import com.ayomidade.journal.android.ui.insights.InsightsViewModel
+import com.ayomidade.journal.android.ui.insights.WeeklyReviewScreen
+import com.ayomidade.journal.android.ui.insights.WeeklyReviewViewModel
+import com.ayomidade.journal.android.ui.letters.LetterComposerScreen
+import com.ayomidade.journal.android.ui.letters.LetterComposerViewModel
+import com.ayomidade.journal.android.ui.letters.LetterOpeningScreen
+import com.ayomidade.journal.android.ui.letters.LetterOpeningViewModel
+import com.ayomidade.journal.android.ui.letters.LettersScreen
+import com.ayomidade.journal.android.ui.letters.LettersViewModel
 import com.ayomidade.journal.android.ui.lock.ChangePinScreen
 import com.ayomidade.journal.android.ui.lock.LockScreen
 import com.ayomidade.journal.android.ui.lock.OnboardingScreen
@@ -129,6 +142,7 @@ import com.ayomidade.journal.android.ui.search.SearchViewModel
 import com.ayomidade.journal.android.ui.security.DisablePersonalizedLearning
 import com.ayomidade.journal.android.ui.security.LocalAllowScreenshots
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
+import com.ayomidade.journal.android.ui.security.securePopupProperties
 import com.ayomidade.journal.android.ui.settings.SettingsScreen
 import com.ayomidade.journal.android.ui.tags.TagsScreen
 import com.ayomidade.journal.android.ui.tags.TagsViewModel
@@ -194,11 +208,20 @@ fun VeloraApp(
 
     val isGateVisible = gateState !is LockGateState.Unlocked
     val darkTheme = shouldUseDarkTheme(settings.themeMode)
+    val isLowRamDevice = remember(context) {
+        com.ayomidade.journal.android.perf.DevicePerformance.isLowRamDevice(context)
+    }
+    val effectiveLiteMode = settings.liteModeOverride ?: isLowRamDevice
+    LaunchedEffect(effectiveLiteMode) {
+        container.setLiteModeActive(effectiveLiteMode)
+    }
     var splashDismissed by rememberSaveable { mutableStateOf(false) }
 
     VeloraTheme(
         darkTheme = if (isGateVisible) true else darkTheme,
         dynamicColor = if (isGateVisible) false else settings.dynamicColor,
+        liteMode = effectiveLiteMode,
+        appLanguage = settings.appLanguage,
     ) {
         CompositionLocalProvider(LocalAllowScreenshots provides settings.allowScreenshots) {
             DisablePersonalizedLearning {
@@ -403,6 +426,18 @@ private fun UnlockedJournalShell(
                     launchSingleTop = true
                 }
             }
+            ReminderContract.DESTINATION_LETTERS -> {
+                onConsumePendingDestination()
+                navController.navigate(LettersRoute) {
+                    launchSingleTop = true
+                }
+            }
+            ReminderContract.DESTINATION_WEEKLY_REVIEW -> {
+                onConsumePendingDestination()
+                navController.navigate(WeeklyReviewRoute) {
+                    launchSingleTop = true
+                }
+            }
             null -> Unit
         }
     }
@@ -446,6 +481,7 @@ private fun UnlockedJournalShell(
             settingsRepository = container.settingsRepository,
             insightsRepository = container.insightsRepository,
             backupDestinationRepository = container.backupDestinationRepository,
+            patternsRepository = container.patternsRepository,
         ),
     )
 
@@ -642,14 +678,41 @@ private fun UnlockedJournalShell(
                         ) {
                             VeloraEmblem(size = 34.dp, framed = true, decorative = true)
                             Spacer(modifier = Modifier.height(14.dp))
-                            VeloraGradientFab(
-                                onClick = { navController.navigate(EditorRoute(entryId = null)) },
-                                contentDescription = stringResource(R.string.action_write_entry),
-                                icon = Icons.Rounded.Edit,
-                                size = 54.dp,
-                                cornerRadius = 16.dp,
-                                modifier = Modifier.testTag("rail_new_entry_fab"),
-                            )
+                            var showRailFabMenu by remember { mutableStateOf(false) }
+                            Box {
+                                VeloraGradientFab(
+                                    onClick = { showRailFabMenu = true },
+                                    contentDescription = stringResource(R.string.fab_menu_open_cd),
+                                    icon = Icons.Rounded.Edit,
+                                    size = 54.dp,
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier.testTag("rail_new_entry_fab"),
+                                )
+                                DropdownMenu(
+                                    expanded = showRailFabMenu,
+                                    onDismissRequest = { showRailFabMenu = false },
+                                    properties = securePopupProperties(),
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.fab_menu_new_entry)) },
+                                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                        onClick = {
+                                            showRailFabMenu = false
+                                            navController.navigate(EditorRoute(entryId = null))
+                                        },
+                                        modifier = Modifier.testTag("fab_menu_new_entry_rail"),
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.fab_menu_new_letter)) },
+                                        leadingIcon = { Icon(Icons.Rounded.MailLock, contentDescription = null) },
+                                        onClick = {
+                                            showRailFabMenu = false
+                                            navController.navigate(LetterComposerRoute)
+                                        },
+                                        modifier = Modifier.testTag("fab_menu_new_letter_rail"),
+                                    )
+                                }
+                            }
                         }
                     },
                 ) {
@@ -744,12 +807,39 @@ private fun UnlockedJournalShell(
                 },
                 floatingActionButton = {
                     if (!useRail && isHome) {
-                        VeloraGradientFab(
-                            onClick = { navController.navigate(EditorRoute(entryId = null)) },
-                            contentDescription = stringResource(R.string.action_write_entry),
-                            icon = Icons.Rounded.Edit,
-                            modifier = Modifier.testTag("home_new_entry_fab"),
-                        )
+                        var showFabMenu by remember { mutableStateOf(false) }
+                        Box {
+                            VeloraGradientFab(
+                                onClick = { showFabMenu = true },
+                                contentDescription = stringResource(R.string.fab_menu_open_cd),
+                                icon = Icons.Rounded.Edit,
+                                modifier = Modifier.testTag("home_new_entry_fab"),
+                            )
+                            DropdownMenu(
+                                expanded = showFabMenu,
+                                onDismissRequest = { showFabMenu = false },
+                                properties = securePopupProperties(),
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.fab_menu_new_entry)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                    onClick = {
+                                        showFabMenu = false
+                                        navController.navigate(EditorRoute(entryId = null))
+                                    },
+                                    modifier = Modifier.testTag("fab_menu_new_entry"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.fab_menu_new_letter)) },
+                                    leadingIcon = { Icon(Icons.Rounded.MailLock, contentDescription = null) },
+                                    onClick = {
+                                        showFabMenu = false
+                                        navController.navigate(LetterComposerRoute)
+                                    },
+                                    modifier = Modifier.testTag("fab_menu_new_letter"),
+                                )
+                            }
+                        }
                     }
                 },
                 bottomBar = {
@@ -888,7 +978,13 @@ private fun UnlockedJournalShell(
                                 navController.navigate(EditorRoute(entryId = null, initialPrompt = promptText))
                             },
                             onOpenInsights = {
-                                navController.navigate(InsightsRoute)
+                                navController.navigate(InsightsRoute())
+                            },
+                            onOpenPatterns = {
+                                navController.navigate(InsightsRoute(openPatterns = true))
+                            },
+                            onOpenWeeklyReview = {
+                                navController.navigate(WeeklyReviewRoute)
                             },
                             onExportEntry = { entryId ->
                                 navController.navigate(ExportRoute(singleEntryId = entryId))
@@ -898,6 +994,9 @@ private fun UnlockedJournalShell(
                             },
                             onOpenBackupHealth = {
                                 navController.navigate(BackupHealthRoute)
+                            },
+                            onOpenLetters = {
+                                navController.navigate(LettersRoute)
                             },
                         )
                     }
@@ -979,11 +1078,15 @@ private fun UnlockedJournalShell(
                         )
                     }
 
-                    composable<InsightsRoute> {
+                    composable<InsightsRoute> { entry ->
+                        val route = entry.toRoute<InsightsRoute>()
                         val insightsViewModel: InsightsViewModel = viewModel(
+                            key = "insights_${route.openPatterns}",
                             factory = InsightsViewModel.Factory(
                                 insightsRepository = container.insightsRepository,
                                 settingsRepository = container.settingsRepository,
+                                patternsRepository = container.patternsRepository,
+                                initialTab = if (route.openPatterns) InsightsTab.PATTERNS else InsightsTab.OVERVIEW,
                             ),
                         )
                         InsightsScreen(
@@ -991,6 +1094,22 @@ private fun UnlockedJournalShell(
                             isWideLayout = useRail,
                             onBack = { navController.popBackStack() },
                             onTagClick = ::openSearchWithTag,
+                        )
+                    }
+
+                    composable<WeeklyReviewRoute> {
+                        val weeklyReviewViewModel: WeeklyReviewViewModel = viewModel(
+                            factory = WeeklyReviewViewModel.Factory(
+                                patternsRepository = container.patternsRepository,
+                                settingsRepository = container.settingsRepository,
+                            ),
+                        )
+                        WeeklyReviewScreen(
+                            viewModel = weeklyReviewViewModel,
+                            onBack = { navController.popBackStack() },
+                            onWriteWithPrompt = { promptText ->
+                                navController.navigate(EditorRoute(entryId = null, initialPrompt = promptText))
+                            },
                         )
                     }
 
@@ -1031,6 +1150,30 @@ private fun UnlockedJournalShell(
                             },
                             onOpeningExternalSettings = {
                                 container.appLockManager.isExternalPickerActive = true
+                            },
+                            onSetLetterNotificationTime = { hour, minute ->
+                                scope.launch {
+                                    container.settingsRepository.setLetterNotificationTime(hour, minute)
+                                    val updated = container.settingsRepository.settings.first()
+                                    val dates = container.journalRepository.getPendingLetterOpenDatesOnce().toSortedSet()
+                                    container.settingsRepository.updateCachedLetterOpenDates(dates)
+                                    container.reminderScheduler.scheduleLetterAlarm(
+                                        openDatesIso = dates,
+                                        lastNotifiedDateIso = updated.lastLetterNotificationDateIso,
+                                        hour = updated.letterNotificationHour,
+                                        minute = updated.letterNotificationMinute,
+                                    )
+                                }
+                            },
+                            onSetWeeklyReviewNotificationEnabled = { enabled ->
+                                updateAndRescheduleReminders {
+                                    container.settingsRepository.setWeeklyReviewNotificationEnabled(enabled)
+                                }
+                            },
+                            onSetWeeklyReviewNotificationTime = { hour, minute ->
+                                updateAndRescheduleReminders {
+                                    container.settingsRepository.setWeeklyReviewNotificationTime(hour, minute)
+                                }
                             },
                         )
                     }
@@ -1146,6 +1289,10 @@ private fun UnlockedJournalShell(
                     }
 
                     composable<SettingsRoute> {
+                        val isLowRamDevice = remember(context) {
+                            com.ayomidade.journal.android.perf.DevicePerformance.isLowRamDevice(context)
+                        }
+                        val effectiveLiteMode = settings.liteModeOverride ?: isLowRamDevice
                         SettingsScreen(
                             settings = settings,
                             currentEntryCount = entryCount,
@@ -1200,7 +1347,7 @@ private fun UnlockedJournalShell(
                                 }
                             },
                             onOpenTags = { navController.navigate(TagsRoute) },
-                            onOpenInsights = { navController.navigate(InsightsRoute) },
+                            onOpenInsights = { navController.navigate(InsightsRoute()) },
                             onOpenReminders = { navController.navigate(RemindersRoute) },
                             onOpenTemplates = { navController.navigate(TemplatesRoute) },
                             onToggleShowPromptOfTheDay = { show ->
@@ -1228,6 +1375,30 @@ private fun UnlockedJournalShell(
                             onOpenBackupHealth = { navController.navigate(BackupHealthRoute) },
                             onOpenAutoBackup = { navController.navigate(AutoBackupRoute) },
                             onOpenPrivacyProof = { navController.navigate(PrivacyProofRoute) },
+                            onTogglePatternsEnabled = { enabled ->
+                                scope.launch {
+                                    container.settingsRepository.setPatternsEnabled(enabled)
+                                }
+                            },
+                            onToggleWeeklyReviewEnabled = { enabled ->
+                                scope.launch {
+                                    container.settingsRepository.setWeeklyReviewEnabled(enabled)
+                                }
+                            },
+                            onOpenWeeklyReview = { navController.navigate(WeeklyReviewRoute) },
+                            onSelectAppLanguage = { language ->
+                                scope.launch {
+                                    container.settingsRepository.setAppLanguage(language)
+                                    com.ayomidade.journal.android.i18n.LanguageManager.applyLanguage(context, language)
+                                }
+                            },
+                            effectiveLiteMode = effectiveLiteMode,
+                            isLowRamDevice = isLowRamDevice,
+                            onToggleLiteMode = { enabled ->
+                                scope.launch {
+                                    container.settingsRepository.setLiteModeOverride(enabled)
+                                }
+                            },
                         )
                     }
 
@@ -1301,12 +1472,25 @@ private fun UnlockedJournalShell(
                             },
                             onBackupNow = backupViewModel::startExport,
                             onBack = { navController.popBackStack() },
-                            onExportFinished = { count ->
+                            onExportFinished = { count, skippedSealedLetters ->
                                 navController.popBackStack()
                                 scope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
+                                    val message = when {
+                                        skippedSealedLetters == 1 -> context.getString(
+                                            R.string.export_done_with_skipped_letters,
+                                            count,
+                                            skippedSealedLetters,
+                                        )
+                                        skippedSealedLetters > 1 -> context.getString(
+                                            R.string.export_done_with_skipped_letters_plural,
+                                            count,
+                                            skippedSealedLetters,
+                                        )
+                                        else -> context.getString(R.string.export_success_snackbar, count)
+                                    }
                                     snackbarHostState.showSnackbar(
-                                        message = context.getString(R.string.export_success_snackbar, count),
+                                        message = message,
                                         duration = SnackbarDuration.Short,
                                     )
                                 }
@@ -1405,6 +1589,99 @@ private fun UnlockedJournalShell(
                         PrivacyProofScreen(
                             allowScreenshots = settings.allowScreenshots,
                             onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<LettersRoute> {
+                        val lettersViewModel: LettersViewModel = viewModel(
+                            factory = LettersViewModel.factory(
+                                repository = container.journalRepository,
+                                settingsRepository = container.settingsRepository,
+                            ),
+                        )
+                        LettersScreen(
+                            viewModel = lettersViewModel,
+                            onBack = { navController.popBackStack() },
+                            onWriteLetter = {
+                                navController.navigate(LetterComposerRoute)
+                            },
+                            onOpenReadyLetter = { entryId, openedEarly ->
+                                navController.navigate(
+                                    LetterOpeningRoute(entryId = entryId, openedEarly = openedEarly),
+                                )
+                            },
+                            onOpenOpenedLetter = { entryId ->
+                                navController.navigate(DetailRoute(entryId = entryId))
+                            },
+                        )
+                    }
+
+                    composable<LetterComposerRoute> {
+                        val composerViewModel: LetterComposerViewModel = viewModel(
+                            factory = LetterComposerViewModel.factory(
+                                repository = container.journalRepository,
+                                attachmentRepository = container.attachmentRepository,
+                                settingsRepository = container.settingsRepository,
+                                mediaStore = container.mediaStore,
+                                applicationScope = container.applicationScope,
+                            ),
+                        )
+                        LetterComposerScreen(
+                            viewModel = composerViewModel,
+                            bitmapCache = container.mediaBitmapCache,
+                            mediaStore = container.mediaStore,
+                            voiceNotePlayer = container.voiceNotePlayer,
+                            appLockManager = container.appLockManager,
+                            photoColumns = photoColumns,
+                            onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
+                            onRemoveAttachment = ::removeAttachmentWithUndo,
+                            onShowMessage = ::showMessage,
+                            onSealedFinished = { openDate ->
+                                navController.popBackStack()
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(
+                                        message = context.getString(
+                                            R.string.letter_composer_sealed_snackbar,
+                                            openDate.formatMedium(),
+                                        ),
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                }
+                            },
+                            onClose = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<LetterOpeningRoute> { entry ->
+                        val route = entry.toRoute<LetterOpeningRoute>()
+                        val openingViewModel: LetterOpeningViewModel = viewModel(
+                            key = "letter_opening_${route.entryId}_${route.openedEarly}",
+                            factory = LetterOpeningViewModel.factory(
+                                entryId = route.entryId,
+                                openedEarly = route.openedEarly,
+                                repository = container.journalRepository,
+                                attachmentRepository = container.attachmentRepository,
+                                settingsRepository = container.settingsRepository,
+                            ),
+                        )
+                        LetterOpeningScreen(
+                            viewModel = openingViewModel,
+                            bitmapCache = container.mediaBitmapCache,
+                            voiceNotePlayer = container.voiceNotePlayer,
+                            photoColumns = photoColumns,
+                            onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
+                            onWriteReply = { initialPrompt ->
+                                navController.navigate(
+                                    EditorRoute(entryId = null, initialPrompt = initialPrompt),
+                                )
+                            },
+                            onWriteNewLetter = {
+                                navController.navigate(LetterComposerRoute)
+                            },
+                            onDone = {
+                                navController.popBackStack()
+                            },
                         )
                     }
                 }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Drafts
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.letters.EntryKind
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.VoiceNotePlayer
 import com.ayomidade.journal.android.model.Attachment
@@ -103,7 +105,8 @@ import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.security.securePopupProperties
-import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
+import com.ayomidade.journal.android.ui.theme.LocalAppLanguage
+import com.ayomidade.journal.android.ui.theme.journalPreviewBodyStyleFor
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
@@ -130,9 +133,12 @@ fun HomeScreen(
     onTogglePinEntry: (Long) -> Unit = {},
     onWriteWithPrompt: (String) -> Unit = {},
     onOpenInsights: () -> Unit = {},
+    onOpenPatterns: () -> Unit = onOpenInsights,
+    onOpenWeeklyReview: () -> Unit = {},
     onExportEntry: ((Long) -> Unit)? = null,
     onToggleHiddenEntry: ((Long, Boolean) -> Unit)? = null,
     onOpenBackupHealth: () -> Unit = onBackupNow,
+    onOpenLetters: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -213,12 +219,15 @@ fun HomeScreen(
                     onTogglePinEntry = onTogglePinEntry,
                     onWriteWithPrompt = onWriteWithPrompt,
                     onOpenInsights = onOpenInsights,
+                    onOpenPatterns = onOpenPatterns,
+                    onOpenWeeklyReview = onOpenWeeklyReview,
                     onTagClick = onTagClick,
                     onNewEntry = onNewEntry,
                     onResumeDraft = onResumeDraft,
                     onDiscardDraft = viewModel::discardDraft,
                     onOpenBackupHealth = onOpenBackupHealth,
                     onDismissBackupReminder = viewModel::dismissBackupReminder,
+                    onOpenLetters = onOpenLetters,
                 )
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -280,12 +289,15 @@ fun HomeScreen(
                 onTogglePinEntry = onTogglePinEntry,
                 onWriteWithPrompt = onWriteWithPrompt,
                 onOpenInsights = onOpenInsights,
+                onOpenPatterns = onOpenPatterns,
+                onOpenWeeklyReview = onOpenWeeklyReview,
                 onTagClick = onTagClick,
                 onNewEntry = onNewEntry,
                 onResumeDraft = onResumeDraft,
                 onDiscardDraft = viewModel::discardDraft,
                 onOpenBackupHealth = onOpenBackupHealth,
                 onDismissBackupReminder = viewModel::dismissBackupReminder,
+                onOpenLetters = onOpenLetters,
             )
         }
     }
@@ -309,6 +321,9 @@ internal fun findTimelineIndexForDate(
     if (content.onThisDayEntries.isNotEmpty()) itemIndex++
     if (content.promptOfTheDay != null) itemIndex++
     if (content.insightsPreview != null) itemIndex++
+    if (content.patternsReport != null) itemIndex++
+    if (content.weeklyReviewCard != null) itemIndex++
+    itemIndex++ // LettersToFutureCard
     for (i in 0 until targetGroupIndex) {
         itemIndex += 1 + content.dayGroups[i].entries.size
     }
@@ -431,12 +446,15 @@ private fun TimelineBody(
     onTogglePinEntry: (Long) -> Unit,
     onWriteWithPrompt: (String) -> Unit,
     onOpenInsights: () -> Unit,
+    onOpenPatterns: () -> Unit,
+    onOpenWeeklyReview: () -> Unit,
     onTagClick: (String) -> Unit,
     onNewEntry: () -> Unit,
     onResumeDraft: (Draft) -> Unit,
     onDiscardDraft: (Draft) -> Unit,
     onOpenBackupHealth: () -> Unit,
     onDismissBackupReminder: () -> Unit,
+    onOpenLetters: () -> Unit,
 ) {
     val today = (state as? HomeUiState.Content)?.today ?: CalendarDate.today()
     when (state) {
@@ -490,6 +508,11 @@ private fun TimelineBody(
                         onWriteWithPrompt = onWriteWithPrompt,
                     )
                 }
+                Spacer(modifier = Modifier.height(16.dp))
+                LettersToFutureCard(
+                    counts = state.letterCounts,
+                    onClick = onOpenLetters,
+                )
             }
         }
         is HomeUiState.Content -> {
@@ -581,6 +604,32 @@ private fun TimelineBody(
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
+                }
+                if (state.patternsReport != null) {
+                    item(key = "patterns_preview") {
+                        PatternsHomeCard(
+                            report = state.patternsReport,
+                            hiddenTypes = state.hiddenPatternTypes,
+                            onOpenPatterns = onOpenPatterns,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                if (state.weeklyReviewCard != null) {
+                    item(key = "weekly_review_card") {
+                        WeeklyReviewHomeCard(
+                            week = state.weeklyReviewCard,
+                            onOpenWeeklyReview = onOpenWeeklyReview,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                item(key = "letters_to_future") {
+                    LettersToFutureCard(
+                        counts = state.letterCounts,
+                        onClick = onOpenLetters,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
                 for (group in state.dayGroups) {
                     stickyHeader(key = "header_${group.date.toIsoString()}") {
@@ -839,6 +888,14 @@ private fun TimelineEntryCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                if (entry.kind == EntryKind.LETTER) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Drafts,
+                                        contentDescription = stringResource(R.string.letter_timeline_icon_cd),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                                 if (entry.isPinned && showPinBadge) {
                                     Icon(
                                         imageVector = Icons.Rounded.PushPin,
@@ -855,7 +912,7 @@ private fun TimelineEntryCard(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = entry.body,
-                                style = JournalPreviewBodyStyle,
+                                style = journalPreviewBodyStyleFor(LocalAppLanguage.current.usesSystemDiacriticFonts),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,

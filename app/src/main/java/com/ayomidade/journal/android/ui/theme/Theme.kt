@@ -15,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.ayomidade.journal.android.model.ThemeMode
 
@@ -126,6 +127,12 @@ val LocalBrandAccents = staticCompositionLocalOf {
 /** True when the user has enabled system reduced motion (animator duration scale == 0). */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
+/** True when Lite mode is active (auto-enabled on low-RAM phones or manually toggled). */
+val LocalLiteMode = staticCompositionLocalOf { false }
+
+/** Active effective language for typography, prompt packs, and locale-aware formatting. */
+val LocalAppLanguage = staticCompositionLocalOf { com.ayomidade.journal.android.i18n.AppLanguage.EN }
+
 fun isReducedMotionEnabled(context: Context): Boolean = runCatching {
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 }.getOrDefault(false)
@@ -141,9 +148,15 @@ fun shouldUseDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
 fun VeloraTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    liteMode: Boolean = false,
+    appLanguage: com.ayomidade.journal.android.i18n.AppLanguage = com.ayomidade.journal.android.i18n.AppLanguage.SYSTEM,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val effectiveLanguage = remember(appLanguage, context, configuration) {
+        com.ayomidade.journal.android.i18n.LanguageManager.resolveEffectiveLanguage(appLanguage, context)
+    }
     val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colorScheme = when {
         useDynamic && darkTheme -> dynamicDarkColorScheme(context)
@@ -191,15 +204,20 @@ fun VeloraTheme(
             isDark = false,
         )
     }
-    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+    val reducedMotion = remember(context, liteMode) { isReducedMotionEnabled(context) || liteMode }
+    val typography = remember(effectiveLanguage) {
+        veloraTypographyFor(effectiveLanguage.usesSystemDiacriticFonts)
+    }
 
     CompositionLocalProvider(
         LocalBrandAccents provides accents,
         LocalReducedMotion provides reducedMotion,
+        LocalLiteMode provides liteMode,
+        LocalAppLanguage provides effectiveLanguage,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = VeloraTypography,
+            typography = typography,
             shapes = VeloraShapes,
             content = content,
         )

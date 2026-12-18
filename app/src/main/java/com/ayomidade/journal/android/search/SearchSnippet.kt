@@ -1,6 +1,6 @@
 package com.ayomidade.journal.android.search
 
-import java.util.Locale
+import com.ayomidade.journal.android.i18n.TextNormalizer
 
 data class HighlightedSnippet(
     val text: String,
@@ -16,16 +16,22 @@ object SearchSnippet {
     private const val DEFAULT_MAX_LENGTH = 160
     private const val LEADING_CONTEXT_CHARS = 48
 
-    fun isWordChar(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_'
+    private fun isCombiningMark(ch: Char): Boolean {
+        val type = Character.getType(ch)
+        return type == Character.NON_SPACING_MARK.toInt() ||
+            type == Character.COMBINING_SPACING_MARK.toInt()
+    }
+
+    fun isWordChar(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_' || isCombiningMark(ch)
 
     /**
-     * Finds all case-insensitive word-prefix matches for [tokens] inside [text].
-     * Returned ranges are inclusive and sorted with overlaps merged.
+     * Finds all case-insensitive and diacritic-insensitive word-prefix matches for [tokens]
+     * inside [text]. Returned ranges are inclusive and sorted with overlaps merged.
      */
     fun findMatchRanges(text: String, tokens: List<String>): List<IntRange> {
         if (text.isEmpty() || tokens.isEmpty()) return emptyList()
         val normalizedTokens = tokens
-            .map { it.lowercase(Locale.ROOT) }
+            .map { TextNormalizer.stripDiacriticsAndFold(it) }
             .filter { it.isNotEmpty() }
             .distinct()
         if (normalizedTokens.isEmpty()) return emptyList()
@@ -34,18 +40,30 @@ object SearchSnippet {
         var i = 0
         val length = text.length
         while (i < length) {
-            if (!isWordChar(text[i])) {
+            if (!isWordChar(text[i]) || isCombiningMark(text[i])) {
                 i++
                 continue
             }
             val wordStart = i
+            val foldedBuilder = StringBuilder()
+            val origEndByFoldedIndex = ArrayList<Int>()
             while (i < length && isWordChar(text[i])) {
+                val clusterStart = i
                 i++
+                while (i < length && isCombiningMark(text[i])) {
+                    i++
+                }
+                val folded = TextNormalizer.stripDiacriticsAndFold(text.substring(clusterStart, i))
+                for (ch in folded) {
+                    foldedBuilder.append(ch)
+                    origEndByFoldedIndex.add(i)
+                }
             }
-            val word = text.substring(wordStart, i).lowercase(Locale.ROOT)
+            val word = foldedBuilder.toString()
             for (token in normalizedTokens) {
-                if (word.startsWith(token)) {
-                    rawRanges.add(wordStart until (wordStart + token.length))
+                if (word.startsWith(token) && token.length <= origEndByFoldedIndex.size) {
+                    val matchEnd = origEndByFoldedIndex[token.length - 1]
+                    rawRanges.add(wordStart until matchEnd)
                 }
             }
         }

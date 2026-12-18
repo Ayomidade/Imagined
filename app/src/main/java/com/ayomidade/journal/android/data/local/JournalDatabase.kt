@@ -18,7 +18,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         TemplateEntity::class,
         BackupDestinationEntity::class,
     ],
-    version = 7,
+    version = 9,
     exportSchema = true,
 )
 abstract class JournalDatabase : RoomDatabase() {
@@ -29,7 +29,7 @@ abstract class JournalDatabase : RoomDatabase() {
     abstract fun backupDestinationDao(): BackupDestinationDao
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 9
         const val DATABASE_NAME = "ayomidade_journal.db"
 
         fun buildEncrypted(

@@ -83,6 +83,7 @@ import java.util.Locale
 private enum class PendingReminderToggle {
     WRITING,
     BACKUP,
+    WEEKLY_REVIEW,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -96,6 +97,9 @@ fun ReminderSettingsScreen(
     onSetBackupReminderEnabled: (Boolean) -> Unit,
     onOpeningExternalSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onSetLetterNotificationTime: (Int, Int) -> Unit = { _, _ -> },
+    onSetWeeklyReviewNotificationEnabled: (Boolean) -> Unit = {},
+    onSetWeeklyReviewNotificationTime: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -103,6 +107,8 @@ fun ReminderSettingsScreen(
     var showRationaleDialog by rememberSaveable { mutableStateOf(false) }
     var pendingToggle by rememberSaveable { mutableStateOf<PendingReminderToggle?>(null) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showLetterTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showWeeklyReviewTimePicker by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -124,6 +130,7 @@ fun ReminderSettingsScreen(
         when (target) {
             PendingReminderToggle.WRITING -> onSetWritingReminderEnabled(true)
             PendingReminderToggle.BACKUP -> onSetBackupReminderEnabled(true)
+            PendingReminderToggle.WEEKLY_REVIEW -> onSetWeeklyReviewNotificationEnabled(true)
             null -> Unit
         }
     }
@@ -134,6 +141,7 @@ fun ReminderSettingsScreen(
             when (target) {
                 PendingReminderToggle.WRITING -> onSetWritingReminderEnabled(true)
                 PendingReminderToggle.BACKUP -> onSetBackupReminderEnabled(true)
+                PendingReminderToggle.WEEKLY_REVIEW -> onSetWeeklyReviewNotificationEnabled(true)
             }
         } else {
             pendingToggle = target
@@ -144,6 +152,20 @@ fun ReminderSettingsScreen(
     val is24Hour = DateFormat.is24HourFormat(context)
     val formattedTime = remember(settings.writingReminderHour, settings.writingReminderMinute, is24Hour) {
         formatReminderTime(settings.writingReminderHour, settings.writingReminderMinute, is24Hour)
+    }
+    val formattedLetterTime = remember(settings.letterNotificationHour, settings.letterNotificationMinute, is24Hour) {
+        formatReminderTime(settings.letterNotificationHour, settings.letterNotificationMinute, is24Hour)
+    }
+    val formattedWeeklyReviewTime = remember(
+        settings.weeklyReviewNotificationHour,
+        settings.weeklyReviewNotificationMinute,
+        is24Hour,
+    ) {
+        formatReminderTime(
+            settings.weeklyReviewNotificationHour,
+            settings.weeklyReviewNotificationMinute,
+            is24Hour,
+        )
     }
     val nextFire = remember(
         settings.writingReminderEnabled,
@@ -171,7 +193,9 @@ fun ReminderSettingsScreen(
         )
         else -> stringResource(R.string.reminders_next_off)
     }
-    val anyReminderEnabled = settings.writingReminderEnabled || settings.backupReminderEnabled
+    val anyReminderEnabled = settings.writingReminderEnabled ||
+        settings.backupReminderEnabled ||
+        settings.weeklyReviewNotificationEnabled
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -458,6 +482,159 @@ fun ReminderSettingsScreen(
                 }
             }
 
+            item(key = "letters_section") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.reminders_letters_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        val letterTimeCd = stringResource(R.string.reminders_letter_time_cd, formattedLetterTime)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 64.dp)
+                                .clickable { showLetterTimePicker = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .semantics(mergeDescendants = true) { contentDescription = letterTimeCd }
+                                .testTag("reminders_letter_time_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.reminders_letter_time_label),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.reminders_letter_time_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = formattedLetterTime,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "weekly_review_section") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.reminders_weekly_review_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 64.dp)
+                                    .clickable {
+                                        if (settings.weeklyReviewNotificationEnabled) {
+                                            onSetWeeklyReviewNotificationEnabled(false)
+                                        } else {
+                                            requestEnable(PendingReminderToggle.WEEKLY_REVIEW)
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("reminders_weekly_review_toggle_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.reminders_weekly_review_toggle_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.reminders_weekly_review_toggle_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = settings.weeklyReviewNotificationEnabled,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            requestEnable(PendingReminderToggle.WEEKLY_REVIEW)
+                                        } else {
+                                            onSetWeeklyReviewNotificationEnabled(false)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("reminders_weekly_review_switch"),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            val weeklyTimeCd = stringResource(R.string.reminders_time_cd, formattedWeeklyReviewTime)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .clickable { showWeeklyReviewTimePicker = true }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .semantics(mergeDescendants = true) { contentDescription = weeklyTimeCd }
+                                    .testTag("reminders_weekly_review_time_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = stringResource(R.string.reminders_weekly_review_time_label),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = formattedWeeklyReviewTime,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "system_settings") {
                 Surface(
                     modifier = Modifier
@@ -558,6 +735,90 @@ fun ReminderSettingsScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showTimePicker = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showLetterTimePicker) {
+        val letterPickerState = rememberTimePickerState(
+            initialHour = settings.letterNotificationHour,
+            initialMinute = settings.letterNotificationMinute,
+            is24Hour = is24Hour,
+        )
+        AlertDialog(
+            onDismissRequest = { showLetterTimePicker = false },
+            properties = secureDialogProperties(),
+            title = { Text(stringResource(R.string.reminders_letter_picker_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TimePicker(state = letterPickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetLetterNotificationTime(letterPickerState.hour, letterPickerState.minute)
+                        showLetterTimePicker = false
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("reminders_letter_picker_confirm"),
+                ) {
+                    Text(stringResource(R.string.reminders_picker_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLetterTimePicker = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showWeeklyReviewTimePicker) {
+        val weeklyPickerState = rememberTimePickerState(
+            initialHour = settings.weeklyReviewNotificationHour,
+            initialMinute = settings.weeklyReviewNotificationMinute,
+            is24Hour = is24Hour,
+        )
+        AlertDialog(
+            onDismissRequest = { showWeeklyReviewTimePicker = false },
+            properties = secureDialogProperties(),
+            title = { Text(stringResource(R.string.reminders_weekly_review_time_label)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TimePicker(state = weeklyPickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetWeeklyReviewNotificationTime(weeklyPickerState.hour, weeklyPickerState.minute)
+                        showWeeklyReviewTimePicker = false
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("reminders_weekly_review_picker_confirm"),
+                ) {
+                    Text(stringResource(R.string.reminders_picker_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showWeeklyReviewTimePicker = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel))

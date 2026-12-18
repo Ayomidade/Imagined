@@ -516,7 +516,7 @@ class PrivateVaultTest {
 
         val target = newDevice()
         val parsed = target.backup.inspectFile(backupFile, pass.toCharArray())
-        assertEquals(4, parsed.manifest.formatVersion)
+        assertEquals(5, parsed.manifest.formatVersion)
         target.backup.applyRestore(parsed, RestoreMode.REPLACE)
 
         assertEquals(1, target.repo.countEntries())

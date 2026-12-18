@@ -8,6 +8,10 @@ import com.ayomidade.journal.android.insights.InsightsRepository
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.InsightsData
 import com.ayomidade.journal.android.model.MoodTrendRange
+import com.ayomidade.journal.android.model.WeekStart
+import com.ayomidade.journal.android.patterns.PatternType
+import com.ayomidade.journal.android.patterns.PatternsReport
+import com.ayomidade.journal.android.patterns.PatternsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,6 +22,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class InsightsTab {
+    OVERVIEW,
+    PATTERNS,
+}
 
 sealed interface InsightsUiState {
     data object Loading : InsightsUiState
@@ -27,18 +37,40 @@ sealed interface InsightsUiState {
     ) : InsightsUiState
 }
 
+data class PatternsUiState(
+    val isLoading: Boolean = true,
+    val patternsEnabled: Boolean = true,
+    val hiddenTypes: Set<PatternType> = emptySet(),
+    val report: PatternsReport? = null,
+)
+
+private data class PatternsPrefs(
+    val weekStart: WeekStart,
+    val patternsEnabled: Boolean,
+    val hiddenTypes: Set<PatternType>,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class InsightsViewModel(
     private val insightsRepository: InsightsRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
+    private val patternsRepository: PatternsRepository? = null,
+    initialTab: InsightsTab = InsightsTab.OVERVIEW,
     private val todayProvider: () -> CalendarDate = CalendarDate::today,
 ) : ViewModel() {
+
+    private val _selectedTab = MutableStateFlow(initialTab)
+    val selectedTab: StateFlow<InsightsTab> = _selectedTab.asStateFlow()
 
     private val _selectedRange = MutableStateFlow(MoodTrendRange.LAST_30_DAYS)
     val selectedRange: StateFlow<MoodTrendRange> = _selectedRange.asStateFlow()
 
     private val prefsFlow = settingsRepository.settings
         .map { it.weekStart to it.showStreaks }
+        .distinctUntilChanged()
+
+    private val patternsPrefsFlow = settingsRepository.settings
+        .map { PatternsPrefs(it.weekStart, it.patternsEnabled, it.hiddenPatternTypes) }
         .distinctUntilChanged()
 
     val uiState: StateFlow<InsightsUiState> = combine(
@@ -62,17 +94,78 @@ class InsightsViewModel(
             initialValue = InsightsUiState.Loading,
         )
 
+    val patternsState: StateFlow<PatternsUiState> = if (patternsRepository == null) {
+        MutableStateFlow(PatternsUiState(isLoading = false, patternsEnabled = false)).asStateFlow()
+    } else {
+        combine(
+            patternsRepository.observeRevision(),
+            patternsPrefsFlow,
+        ) { revision, prefs ->
+            revision to prefs
+        }
+            .mapLatest { (revision, prefs) ->
+                if (!prefs.patternsEnabled) {
+                    PatternsUiState(
+                        isLoading = false,
+                        patternsEnabled = false,
+                        hiddenTypes = prefs.hiddenTypes,
+                        report = null,
+                    )
+                } else {
+                    val report = patternsRepository.loadPatterns(
+                        revision = revision,
+                        today = todayProvider(),
+                        weekStart = prefs.weekStart,
+                    )
+                    PatternsUiState(
+                        isLoading = false,
+                        patternsEnabled = true,
+                        hiddenTypes = prefs.hiddenTypes,
+                        report = report,
+                    )
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = PatternsUiState(isLoading = true),
+            )
+    }
+
+    fun selectTab(tab: InsightsTab) {
+        _selectedTab.value = tab
+    }
+
     fun selectRange(range: MoodTrendRange) {
         _selectedRange.value = range
+    }
+
+    fun setPatternsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPatternsEnabled(enabled)
+        }
+    }
+
+    fun setPatternTypeHidden(type: PatternType, hidden: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setPatternTypeHidden(type, hidden)
+        }
     }
 
     class Factory(
         private val insightsRepository: InsightsRepository,
         private val settingsRepository: SettingsRepository,
+        private val patternsRepository: PatternsRepository? = null,
+        private val initialTab: InsightsTab = InsightsTab.OVERVIEW,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return InsightsViewModel(insightsRepository, settingsRepository) as T
+            return InsightsViewModel(
+                insightsRepository = insightsRepository,
+                settingsRepository = settingsRepository,
+                patternsRepository = patternsRepository,
+                initialTab = initialTab,
+            ) as T
         }
     }
 }

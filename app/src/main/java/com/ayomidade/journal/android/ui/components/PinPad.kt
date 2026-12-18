@@ -138,7 +138,8 @@ fun PinKeypad(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
 ) {
-    val safeKeySize = keySize.coerceAtLeast(52.dp)
+    val safeKeySize = keySize.coerceAtLeast(48.dp)
+    val rowSpacing = if (safeKeySize < 56.dp) 8.dp else 14.dp
     val rows = listOf(
         listOf('1', '2', '3'),
         listOf('4', '5', '6'),
@@ -147,7 +148,7 @@ fun PinKeypad(
     Column(
         modifier = modifier.widthIn(max = 288.dp).fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(rowSpacing),
     ) {
         for (row in rows) {
             Row(

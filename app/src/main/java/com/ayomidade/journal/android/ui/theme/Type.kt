@@ -145,3 +145,39 @@ val VeloraTypography = Typography(
         letterSpacing = 0.4.sp,
     ),
 )
+
+/**
+ * Returns typography using system Roboto/Noto fonts when displaying languages whose extended
+ * diacritics (such as Yoruba/Igbo dot-below vowels and Hausa hooked letters) are not included
+ * in the subsetted offline display fonts. Prevents mixed glyph heights and baselines.
+ */
+fun veloraTypographyFor(useSystemFonts: Boolean): Typography {
+    if (!useSystemFonts) return VeloraTypography
+    val sans = FontFamily.SansSerif
+    val serif = FontFamily.Serif
+    return VeloraTypography.copy(
+        displaySmall = VeloraTypography.displaySmall.copy(fontFamily = sans),
+        headlineLarge = VeloraTypography.headlineLarge.copy(fontFamily = sans),
+        headlineMedium = VeloraTypography.headlineMedium.copy(fontFamily = sans),
+        headlineSmall = VeloraTypography.headlineSmall.copy(fontFamily = sans),
+        titleLarge = VeloraTypography.titleLarge.copy(fontFamily = sans),
+        titleMedium = VeloraTypography.titleMedium.copy(fontFamily = sans),
+        titleSmall = VeloraTypography.titleSmall.copy(fontFamily = sans),
+        bodyLarge = VeloraTypography.bodyLarge.copy(fontFamily = serif),
+        bodyMedium = VeloraTypography.bodyMedium.copy(fontFamily = sans),
+        bodySmall = VeloraTypography.bodySmall.copy(fontFamily = sans),
+        labelLarge = VeloraTypography.labelLarge.copy(fontFamily = sans),
+        labelMedium = VeloraTypography.labelMedium.copy(fontFamily = sans),
+        labelSmall = VeloraTypography.labelSmall.copy(fontFamily = sans),
+    )
+}
+
+fun journalReadingTitleStyleFor(useSystemFonts: Boolean): TextStyle =
+    if (useSystemFonts) JournalReadingTitleStyle.copy(fontFamily = FontFamily.Serif) else JournalReadingTitleStyle
+
+fun journalReadingBodyStyleFor(useSystemFonts: Boolean): TextStyle =
+    if (useSystemFonts) JournalReadingBodyStyle.copy(fontFamily = FontFamily.Serif) else JournalReadingBodyStyle
+
+fun journalPreviewBodyStyleFor(useSystemFonts: Boolean): TextStyle =
+    if (useSystemFonts) JournalPreviewBodyStyle.copy(fontFamily = FontFamily.Serif) else JournalPreviewBodyStyle
+
