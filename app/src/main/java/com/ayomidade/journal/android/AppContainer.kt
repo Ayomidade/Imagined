@@ -1,8 +1,13 @@
 package com.ayomidade.journal.android
 
 import android.content.Context
+import com.ayomidade.journal.android.backup.AutomaticBackupScheduler
+import com.ayomidade.journal.android.backup.BackupDestinationManager
+import com.ayomidade.journal.android.backup.BackupDestinationStorage
 import com.ayomidade.journal.android.backup.BackupManager
+import com.ayomidade.journal.android.backup.SafBackupDestinationStorage
 import com.ayomidade.journal.android.data.local.AttachmentRepository
+import com.ayomidade.journal.android.data.local.BackupDestinationRepository
 import com.ayomidade.journal.android.data.local.JournalDatabase
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
@@ -16,6 +21,7 @@ import com.ayomidade.journal.android.media.VoiceNotePlayer
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.reminders.ReminderScheduler
 import com.ayomidade.journal.android.security.AppLockManager
+import com.ayomidade.journal.android.security.BackupPassphraseStore
 import com.ayomidade.journal.android.security.DatabaseKeyManager
 import com.ayomidade.journal.android.security.PinHasher
 import com.ayomidade.journal.android.security.PinVault
@@ -107,6 +113,25 @@ class AppContainer(context: Context) {
         InsightsRepository(database = database)
     }
 
+    val backupPassphraseStore: BackupPassphraseStore by lazy {
+        BackupPassphraseStore(appContext)
+    }
+
+    val backupDestinationStorage: BackupDestinationStorage by lazy {
+        SafBackupDestinationStorage(appContext)
+    }
+
+    val backupDestinationRepository: BackupDestinationRepository by lazy {
+        BackupDestinationRepository(
+            dao = database.backupDestinationDao(),
+            settingsRepository = settingsRepository,
+        )
+    }
+
+    val automaticBackupScheduler: AutomaticBackupScheduler by lazy {
+        AutomaticBackupScheduler(appContext)
+    }
+
     val journalRepository: JournalRepository by lazy {
         JournalRepository(
             database = database,
@@ -115,6 +140,11 @@ class AppContainer(context: Context) {
             },
             onEntriesChanged = {
                 syncReminderMetadata()
+            },
+            onEntryCreated = {
+                val count = settingsRepository.incrementEntriesSinceLastAutoBackup()
+                val current = settingsRepository.settings.first()
+                automaticBackupScheduler.onNewEntryCreatedIfDue(current, count)
             },
         )
     }
@@ -138,6 +168,15 @@ class AppContainer(context: Context) {
         )
     }
     val backupManager: BackupManager get() = backupManagerLazy.value
+
+    val backupDestinationManager: BackupDestinationManager by lazy {
+        BackupDestinationManager(
+            context = appContext,
+            backupManager = backupManager,
+            repository = backupDestinationRepository,
+            storage = backupDestinationStorage,
+        )
+    }
 
     val exportManager: ExportManager by lazy {
         ExportManager(
@@ -207,6 +246,16 @@ class AppContainer(context: Context) {
                 store.clearStaging()
                 store.clearExportTemp()
             }
+        }
+    }
+
+    /** Clears cached media keys and decoded bitmaps after a background backup while locked. */
+    fun clearBackgroundSensitiveCaches() {
+        if (mediaBitmapCacheLazy.isInitialized()) {
+            mediaBitmapCache.clear()
+        }
+        if (mediaKeyManagerLazy.isInitialized()) {
+            mediaKeyManager.clearCachedKey()
         }
     }
 }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,20 +30,47 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.backup.BackupHealthLevel
+import com.ayomidade.journal.android.backup.BackupHealthSnapshot
 import com.ayomidade.journal.android.ui.components.VeloraGradientButton
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @Composable
 fun BackupReminderCard(
-    onBackupNow: () -> Unit,
+    health: BackupHealthSnapshot,
+    onAction: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accents = LocalBrandAccents.current
+    val isAttention = health.hasAttentionNeeded
+    val isNotProtected = health.level == BackupHealthLevel.NOT_PROTECTED
+    val messageRes = when {
+        isAttention -> R.string.backup_reminder_attention_message
+        isNotProtected -> R.string.backup_reminder_not_protected_message
+        else -> R.string.backup_reminder_partly_message
+    }
+    val actionRes = R.string.backup_reminder_open_health
+    val borderColor = if (isAttention || isNotProtected) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+    }
+    val badgeBg = if (isAttention || isNotProtected) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+    }
+    val badgeFg = if (isAttention || isNotProtected) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = accents.pageSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_backup_reminder_card"),
@@ -63,19 +90,19 @@ fun BackupReminderCard(
                         .padding(top = 2.dp)
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)),
+                        .background(badgeBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Shield,
+                        imageVector = if (isAttention || isNotProtected) Icons.Outlined.WarningAmber else Icons.Outlined.Shield,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = badgeFg,
                         modifier = Modifier.size(18.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.backup_reminder_message),
+                    text = stringResource(messageRes),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
@@ -95,8 +122,8 @@ fun BackupReminderCard(
             }
             Spacer(modifier = Modifier.height(10.dp))
             VeloraGradientButton(
-                text = stringResource(R.string.backup_action_now),
-                onClick = onBackupNow,
+                text = stringResource(actionRes),
+                onClick = onAction,
                 minHeight = 48.dp,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier

@@ -222,7 +222,7 @@ fun ExportPassphraseDialog(
 }
 
 @Composable
-private fun StrengthIndicator(strength: PassphraseStrength) {
+internal fun StrengthIndicator(strength: PassphraseStrength) {
     val accents = LocalBrandAccents.current
     val (fraction, color, labelRes) = when (strength) {
         PassphraseStrength.EMPTY -> return
@@ -270,7 +270,7 @@ private fun StrengthIndicator(strength: PassphraseStrength) {
 }
 
 @Composable
-private fun PassphraseField(
+internal fun PassphraseField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -508,7 +508,7 @@ fun RestorePreviewDialog(
 }
 
 @Composable
-private fun PreviewRow(label: String, value: String) {
+internal fun PreviewRow(label: String, value: String) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = label,

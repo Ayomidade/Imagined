@@ -110,12 +110,40 @@ object DatabaseMigrations {
         }
     }
 
+    /**
+     * Adds local-only backup_destinations table for SAF folders and linked cloud files.
+     * This table is intentionally excluded from backup archives.
+     */
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `backup_destinations` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `type` TEXT NOT NULL,
+                    `label` TEXT NOT NULL,
+                    `uri` TEXT NOT NULL,
+                    `lastAttemptAt` INTEGER,
+                    `lastSuccessAt` INTEGER,
+                    `lastStatus` TEXT NOT NULL,
+                    `lastSizeBytes` INTEGER,
+                    `keepCount` INTEGER NOT NULL,
+                    `enabled` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_backup_destinations_uri` ON `backup_destinations` (`uri`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_backup_destinations_type_enabled` ON `backup_destinations` (`type`, `enabled`)")
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_4,
         MIGRATION_4_5,
         MIGRATION_5_6,
+        MIGRATION_6_7,
     )
 
     private fun backfillUuids(db: SupportSQLiteDatabase, tableName: String) {

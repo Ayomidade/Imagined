@@ -54,3 +54,12 @@ data object AboutRoute
 
 @Serializable
 data object LicensesRoute
+
+@Serializable
+data object BackupHealthRoute
+
+@Serializable
+data object AutoBackupRoute
+
+@Serializable
+data object PrivacyProofRoute

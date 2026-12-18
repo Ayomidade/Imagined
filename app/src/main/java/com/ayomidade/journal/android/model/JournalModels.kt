@@ -153,6 +153,18 @@ data class UserSettings(
     val cachedEntryCount: Int = 0,
     /** Local-only ISO yyyy-MM-dd when the last backup-reminder notification was posted. */
     val lastBackupNotificationDateIso: String? = null,
+    /** Local-only automatic backup schedule settings (never exported in backups). */
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupFrequency: com.ayomidade.journal.android.backup.AutoBackupFrequency =
+        com.ayomidade.journal.android.backup.AutoBackupFrequency.WEEKLY,
+    val autoBackupEntryInterval: Int = com.ayomidade.journal.android.backup.AutoBackupFrequency.DEFAULT_ENTRY_INTERVAL,
+    val autoBackupRequiresCharging: Boolean = false,
+    /** Local-only counter reset whenever a destination or manual backup finishes. */
+    val entriesSinceLastAutoBackup: Int = 0,
+    /** Local-only cached destination timestamps so alarms never open Room. */
+    val cachedFolderBackupAt: Long? = null,
+    val cachedCloudBackupAt: Long? = null,
+    val cachedDestinationNeedsAttention: Boolean = false,
 ) {
     companion object {
         val DEFAULT_REMINDER_DAYS: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)

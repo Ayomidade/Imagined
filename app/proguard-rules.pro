@@ -73,3 +73,6 @@
 -keep public class com.ayomidade.journal.android.reminders.ReminderAlarmReceiver
 -keep public class com.ayomidade.journal.android.reminders.ReminderRescheduleReceiver
 -keep public class com.ayomidade.journal.android.widget.QuickCaptureWidgetProvider
+-keep public class com.ayomidade.journal.android.backup.AutomaticBackupWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

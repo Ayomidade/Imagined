@@ -1,6 +1,7 @@
 package com.ayomidade.journal.android.data.local
 
 import android.content.ContentValues
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -8,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,7 +19,7 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35, 36])
-class EndToEndMigration1To6Test {
+class EndToEndMigration1To7Test {
 
     @get:Rule
     val helper = MigrationTestHelper(
@@ -26,8 +28,8 @@ class EndToEndMigration1To6Test {
     )
 
     @Test
-    fun migrate1To6_fullChainPreservesEntriesTagsDraftsAndRecreatesAttachments() {
-        val dbName = "migration_e2e_1_6_${UUID.randomUUID()}.db"
+    fun migrate1To7_fullChainPreservesEntriesTagsDraftsAndAddsBackupDestinations() {
+        val dbName = "migration_e2e_1_7_${UUID.randomUUID()}.db"
         helper.createDatabase(dbName, 1).use { db ->
             db.execSQL("PRAGMA foreign_keys = ON")
             seedV1Data(db)
@@ -49,7 +51,7 @@ class EndToEndMigration1To6Test {
 
         helper.runMigrationsAndValidate(
             dbName,
-            6,
+            7,
             true,
             *DatabaseMigrations.ALL_MIGRATIONS,
         ).use { db ->
@@ -99,23 +101,59 @@ class EndToEndMigration1To6Test {
                 assertEquals("Legacy draft", c.getString(0))
                 assertEquals("Still waiting to finish.", c.getString(1))
             }
-            // Unused v1 attachments table is recreated cleanly by MIGRATION_2_3.
             db.query("SELECT COUNT(*) FROM attachments").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals(0, c.getInt(0))
             }
-            val indexes = indexNames(db, "entries")
-            assertTrue(indexes.contains("index_entries_uuid"))
-            assertTrue(indexes.contains("index_entries_entryDate_mood"))
-            assertTrue(indexes.contains("index_entries_entryDate_createdAt_id"))
-            assertTrue(indexes.contains("index_entries_pinnedAt"))
-            assertTrue(indexes.contains("index_entries_hidden"))
+
+            val entryIndexes = indexNames(db, "entries")
+            assertTrue(entryIndexes.contains("index_entries_uuid"))
+            assertTrue(entryIndexes.contains("index_entries_entryDate_mood"))
+            assertTrue(entryIndexes.contains("index_entries_entryDate_createdAt_id"))
+            assertTrue(entryIndexes.contains("index_entries_pinnedAt"))
+            assertTrue(entryIndexes.contains("index_entries_hidden"))
+
+            val destIndexes = indexNames(db, "backup_destinations")
+            assertTrue(destIndexes.contains("index_backup_destinations_uri"))
+            assertTrue(destIndexes.contains("index_backup_destinations_type_enabled"))
+
+            val destId = db.insert(
+                "backup_destinations",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("type", "cloud_file")
+                    put("label", "velora.journalbackup")
+                    put("uri", "content://com.example.cloud/document/42")
+                    put("lastStatus", "never_run")
+                    put("keepCount", 1)
+                    put("enabled", 1)
+                },
+            )
+            assertTrue(destId > 0L)
+
+            try {
+                db.insert(
+                    "backup_destinations",
+                    SQLiteDatabase.CONFLICT_ABORT,
+                    ContentValues().apply {
+                        put("type", "cloud_file")
+                        put("label", "dup.journalbackup")
+                        put("uri", "content://com.example.cloud/document/42")
+                        put("lastStatus", "never_run")
+                        put("keepCount", 1)
+                        put("enabled", 1)
+                    },
+                )
+                fail("Expected unique URI violation on backup_destinations")
+            } catch (_: SQLiteConstraintException) {
+                // Expected.
+            }
         }
     }
 
     @Test
-    fun migrate1To3To6_preservesV3AttachmentThroughLatestVersion() {
-        val dbName = "migration_e2e_1_3_6_${UUID.randomUUID()}.db"
+    fun migrate1To3To7_preservesV3AttachmentThroughLatestVersion() {
+        val dbName = "migration_e2e_1_3_7_${UUID.randomUUID()}.db"
         val attachmentUuid = UUID.randomUUID().toString()
 
         helper.createDatabase(dbName, 1).use { db ->
@@ -154,11 +192,12 @@ class EndToEndMigration1To6Test {
 
         helper.runMigrationsAndValidate(
             dbName,
-            6,
+            7,
             true,
             DatabaseMigrations.MIGRATION_3_4,
             DatabaseMigrations.MIGRATION_4_5,
             DatabaseMigrations.MIGRATION_5_6,
+            DatabaseMigrations.MIGRATION_6_7,
         ).use { db ->
             db.query("SELECT uuid, entryId, type, durationMs, state FROM attachments").use { c ->
                 assertEquals(1, c.count)
@@ -176,6 +215,10 @@ class EndToEndMigration1To6Test {
             db.query("SELECT COUNT(*) FROM drafts WHERE `key` = 0").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals(1, c.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM backup_destinations").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
             }
         }
     }

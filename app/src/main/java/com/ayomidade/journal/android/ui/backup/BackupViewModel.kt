@@ -225,6 +225,12 @@ class BackupViewModel(
         }
     }
 
+    fun onShareCompleted() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { backupManagerProvider().cleanupShareCache() }
+        }
+    }
+
     fun onOpenDocumentResult(uri: Uri?) {
         if (uri == null) return
         _dialogState.value = BackupDialogState.RestorePassphrase(

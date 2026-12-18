@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +28,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.backup.AutoBackupFrequency
+import com.ayomidade.journal.android.backup.BackupHealthLevel
+import com.ayomidade.journal.android.backup.BackupHealthSnapshot
 import com.ayomidade.journal.android.backup.BackupReminderPolicy
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.model.formatBackupDateTime
@@ -41,6 +46,9 @@ internal fun SettingsBackupSection(
     onUndoRestore: () -> Unit,
     onDeleteSafetySnapshot: () -> Unit,
     onOpenExport: () -> Unit = {},
+    backupHealth: BackupHealthSnapshot = BackupHealthSnapshot(),
+    onOpenBackupHealth: () -> Unit = {},
+    onOpenAutoBackup: () -> Unit = {},
 ) {
     val lastBackupAt = settings.lastBackupAt
     val statusText = if (lastBackupAt == null) {
@@ -84,6 +92,40 @@ internal fun SettingsBackupSection(
                 )
             }
         }
+        val healthSubtitle = when {
+            backupHealth.hasAttentionNeeded -> stringResource(R.string.settings_backup_health_subtitle_attention)
+            backupHealth.level == BackupHealthLevel.PROTECTED -> stringResource(R.string.settings_backup_health_subtitle_protected)
+            backupHealth.level == BackupHealthLevel.PARTLY_PROTECTED -> stringResource(R.string.settings_backup_health_subtitle_partly)
+            else -> stringResource(R.string.settings_backup_health_subtitle_not)
+        }
+        val autoSubtitle = if (!settings.autoBackupEnabled) {
+            stringResource(R.string.settings_auto_backup_subtitle_off)
+        } else {
+            when (settings.autoBackupFrequency) {
+                AutoBackupFrequency.DAILY -> stringResource(R.string.settings_auto_backup_subtitle_daily)
+                AutoBackupFrequency.WEEKLY -> stringResource(R.string.settings_auto_backup_subtitle_weekly)
+                AutoBackupFrequency.AFTER_ENTRIES -> stringResource(
+                    R.string.settings_auto_backup_subtitle_entries,
+                    settings.autoBackupEntryInterval,
+                )
+            }
+        }
+        SettingsDivider()
+        SettingsActionRow(
+            icon = Icons.Outlined.CloudDone,
+            title = stringResource(R.string.settings_backup_health_title),
+            subtitle = healthSubtitle,
+            onClick = onOpenBackupHealth,
+            testTag = "settings_backup_health_row",
+        )
+        SettingsDivider()
+        SettingsActionRow(
+            icon = Icons.Outlined.Schedule,
+            title = stringResource(R.string.settings_auto_backup_title),
+            subtitle = autoSubtitle,
+            onClick = onOpenAutoBackup,
+            testTag = "settings_auto_backup_row",
+        )
         SettingsDivider()
         SettingsActionRow(
             icon = Icons.Outlined.Backup,

@@ -132,6 +132,7 @@ fun HomeScreen(
     onOpenInsights: () -> Unit = {},
     onExportEntry: ((Long) -> Unit)? = null,
     onToggleHiddenEntry: ((Long, Boolean) -> Unit)? = null,
+    onOpenBackupHealth: () -> Unit = onBackupNow,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -216,7 +217,7 @@ fun HomeScreen(
                     onNewEntry = onNewEntry,
                     onResumeDraft = onResumeDraft,
                     onDiscardDraft = viewModel::discardDraft,
-                    onBackupNow = onBackupNow,
+                    onOpenBackupHealth = onOpenBackupHealth,
                     onDismissBackupReminder = viewModel::dismissBackupReminder,
                 )
             }
@@ -283,7 +284,7 @@ fun HomeScreen(
                 onNewEntry = onNewEntry,
                 onResumeDraft = onResumeDraft,
                 onDiscardDraft = viewModel::discardDraft,
-                onBackupNow = onBackupNow,
+                onOpenBackupHealth = onOpenBackupHealth,
                 onDismissBackupReminder = viewModel::dismissBackupReminder,
             )
         }
@@ -434,7 +435,7 @@ private fun TimelineBody(
     onNewEntry: () -> Unit,
     onResumeDraft: (Draft) -> Unit,
     onDiscardDraft: (Draft) -> Unit,
-    onBackupNow: () -> Unit,
+    onOpenBackupHealth: () -> Unit,
     onDismissBackupReminder: () -> Unit,
 ) {
     val today = (state as? HomeUiState.Content)?.today ?: CalendarDate.today()
@@ -509,7 +510,8 @@ private fun TimelineBody(
                 if (state.showBackupReminder) {
                     item(key = "backup_reminder") {
                         BackupReminderCard(
-                            onBackupNow = onBackupNow,
+                            health = state.backupHealth,
+                            onAction = onOpenBackupHealth,
                             onDismiss = onDismissBackupReminder,
                             modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
                         )

@@ -5,8 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ayomidade.journal.android.backup.BackupDestination
+import com.ayomidade.journal.android.backup.BackupHealthEvaluator
+import com.ayomidade.journal.android.backup.BackupHealthSnapshot
 import com.ayomidade.journal.android.backup.BackupReminderPolicy
 import com.ayomidade.journal.android.data.local.AttachmentRepository
+import com.ayomidade.journal.android.data.local.BackupDestinationRepository
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
 import com.ayomidade.journal.android.insights.InsightsRepository
@@ -46,6 +50,7 @@ sealed interface HomeUiState {
         val selectedEntryAttachments: List<Attachment>,
         val attachmentCounts: Map<Long, EntryAttachmentCounts>,
         val showBackupReminder: Boolean,
+        val backupHealth: BackupHealthSnapshot = BackupHealthSnapshot(),
         val pinnedEntries: List<JournalEntry> = emptyList(),
         val onThisDayEntries: List<JournalEntry> = emptyList(),
         val promptOfTheDay: WritingPrompt? = null,
@@ -59,6 +64,7 @@ private data class HomeFeatureBundle(
     val pinnedEntries: List<JournalEntry>,
     val onThisDayEntries: List<JournalEntry>,
     val insightsPreview: TimelineInsightsPreview?,
+    val backupDestinations: List<BackupDestination>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -67,6 +73,7 @@ class HomeViewModel(
     private val attachmentRepository: AttachmentRepository,
     private val settingsRepository: SettingsRepository,
     private val insightsRepository: InsightsRepository,
+    private val backupDestinationRepository: BackupDestinationRepository? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val todayProvider: () -> CalendarDate = CalendarDate::today,
 ) : ViewModel() {
@@ -115,15 +122,19 @@ class HomeViewModel(
         }
     }
 
+    private val backupDestinationsFlow = backupDestinationRepository?.observeAll() ?: flowOf(emptyList())
+
     private val featureTupleFlow = combine(
         repository.observePinnedEntries(),
         onThisDayFlow,
         insightsPreviewFlow,
-    ) { pinned, onThisDay, preview ->
+        backupDestinationsFlow,
+    ) { pinned, onThisDay, preview, destinations ->
         HomeFeatureBundle(
             pinnedEntries = pinned,
             onThisDayEntries = onThisDay,
             insightsPreview = preview,
+            backupDestinations = destinations,
         )
     }
 
@@ -148,12 +159,17 @@ class HomeViewModel(
                 .sortedByDescending { it.key }
                 .map { (date, dayEntries) -> DayGroup(date = date, entries = dayEntries) }
             val selected = selectedId?.let { id -> entries.firstOrNull { it.id == id } }
-            val showReminder = BackupReminderPolicy.shouldShowReminder(
+            val now = clockMillis()
+            val backupHealth = BackupHealthEvaluator.evaluate(
+                destinations = features.backupDestinations,
+                lastManualBackupAt = settings.lastBackupAt,
+                nowMillis = now,
+            )
+            val showReminder = BackupReminderPolicy.shouldShowForHealth(
                 currentEntryCount = entries.size,
-                lastBackupAt = settings.lastBackupAt,
-                lastBackupEntryCount = settings.lastBackupEntryCount,
+                health = backupHealth,
                 dismissedUntilMillis = settings.backupReminderDismissedUntil,
-                nowMillis = clockMillis(),
+                nowMillis = now,
             )
             HomeUiState.Content(
                 dayGroups = groups,
@@ -162,6 +178,7 @@ class HomeViewModel(
                 selectedEntryAttachments = if (selected != null) selectedAttachments else emptyList(),
                 attachmentCounts = counts,
                 showBackupReminder = showReminder,
+                backupHealth = backupHealth,
                 pinnedEntries = features.pinnedEntries,
                 onThisDayEntries = if (settings.showOnThisDay) features.onThisDayEntries else emptyList(),
                 promptOfTheDay = prompt,
@@ -200,6 +217,7 @@ class HomeViewModel(
             attachmentRepository: AttachmentRepository,
             settingsRepository: SettingsRepository,
             insightsRepository: InsightsRepository,
+            backupDestinationRepository: BackupDestinationRepository? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
@@ -207,6 +225,7 @@ class HomeViewModel(
                     attachmentRepository = attachmentRepository,
                     settingsRepository = settingsRepository,
                     insightsRepository = insightsRepository,
+                    backupDestinationRepository = backupDestinationRepository,
                 )
             }
         }

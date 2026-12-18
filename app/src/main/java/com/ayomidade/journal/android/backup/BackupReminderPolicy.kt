@@ -30,4 +30,28 @@ object BackupReminderPolicy {
         if (elapsed <= REMINDER_INTERVAL_MS) return false
         return entriesAddedSince(currentEntryCount, lastBackupEntryCount) > 0
     }
+
+    /**
+     * Health-aware rule for the Home backup card:
+     * - Hidden when overall status is Protected (unless a destination needs attention).
+     * - Shown immediately (unless snoozed) when any enabled destination needs attention.
+     * - Shown when Not protected or Partly protected once the user has at least 3 entries
+     *   (or already had a prior backup that went stale).
+     */
+    fun shouldShowForHealth(
+        currentEntryCount: Int,
+        health: BackupHealthSnapshot,
+        dismissedUntilMillis: Long,
+        nowMillis: Long,
+    ): Boolean {
+        if (nowMillis < dismissedUntilMillis) return false
+        if (health.hasAttentionNeeded) return true
+        return when (health.level) {
+            BackupHealthLevel.PROTECTED -> false
+            BackupHealthLevel.NOT_PROTECTED ->
+                currentEntryCount >= MIN_ENTRIES_FOR_FIRST_BACKUP || health.lastAnySuccessAt != null
+            BackupHealthLevel.PARTLY_PROTECTED ->
+                currentEntryCount >= MIN_ENTRIES_FOR_FIRST_BACKUP
+        }
+    }
 }

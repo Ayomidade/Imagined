@@ -33,6 +33,7 @@ class JournalRepository(
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val onAttachmentsPurged: suspend (List<String>) -> Unit = {},
     private val onEntriesChanged: suspend () -> Unit = {},
+    private val onEntryCreated: suspend () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val entryDao: EntryDao = database.entryDao()
@@ -184,7 +185,10 @@ class JournalRepository(
         attachmentDao.transferDraftToEntry(draftKey, id)
         draftDao.deleteByKey(draftKey)
         id
-    }.also { onEntriesChanged() }
+    }.also {
+        onEntriesChanged()
+        onEntryCreated()
+    }
 
     suspend fun updateEntry(
         entryId: Long,

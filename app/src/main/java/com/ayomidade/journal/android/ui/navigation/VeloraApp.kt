@@ -80,6 +80,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.ayomidade.journal.android.AppContainer
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.backup.BackupHealthEvaluator
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.AttachmentType
 import com.ayomidade.journal.android.model.CalendarDate
@@ -93,7 +94,10 @@ import com.ayomidade.journal.android.security.LockGateState
 import com.ayomidade.journal.android.security.VaultState
 import com.ayomidade.journal.android.ui.about.AboutScreen
 import com.ayomidade.journal.android.ui.about.LicensesScreen
+import com.ayomidade.journal.android.ui.backup.AutoBackupScreen
 import com.ayomidade.journal.android.ui.backup.BackupFlowHost
+import com.ayomidade.journal.android.ui.backup.BackupHealthScreen
+import com.ayomidade.journal.android.ui.backup.BackupHealthViewModel
 import com.ayomidade.journal.android.ui.backup.BackupViewModel
 import com.ayomidade.journal.android.ui.calendar.CalendarScreen
 import com.ayomidade.journal.android.ui.calendar.CalendarViewModel
@@ -118,6 +122,7 @@ import com.ayomidade.journal.android.ui.lock.PinSetupScreen
 import com.ayomidade.journal.android.ui.lock.PostSetupRestoreScreen
 import com.ayomidade.journal.android.ui.lock.VeloraSplashOverlay
 import com.ayomidade.journal.android.ui.media.PhotoViewerScreen
+import com.ayomidade.journal.android.ui.privacy.PrivacyProofScreen
 import com.ayomidade.journal.android.ui.reminders.ReminderSettingsScreen
 import com.ayomidade.journal.android.ui.search.SearchScreen
 import com.ayomidade.journal.android.ui.search.SearchViewModel
@@ -323,6 +328,15 @@ private fun UnlockedJournalShell(
     val storageStats by container.attachmentRepository.observeStorageStats().collectAsStateWithLifecycle(
         MediaStorageStats(attachmentCount = 0, totalBytes = 0L),
     )
+    val backupDestinations by container.backupDestinationRepository.observeAll()
+        .collectAsStateWithLifecycle(emptyList())
+    val backupHealth = remember(backupDestinations, settings.lastBackupAt) {
+        BackupHealthEvaluator.evaluate(
+            destinations = backupDestinations,
+            lastManualBackupAt = settings.lastBackupAt,
+            nowMillis = System.currentTimeMillis(),
+        )
+    }
     val hasSafetySnapshot by produceState(
         initialValue = false,
         key1 = settings.safetySnapshotAt,
@@ -383,6 +397,12 @@ private fun UnlockedJournalShell(
                 onConsumePendingDestination()
                 navigateTopLevel(SettingsRoute)
             }
+            ReminderContract.DESTINATION_BACKUP_HEALTH -> {
+                onConsumePendingDestination()
+                navController.navigate(BackupHealthRoute) {
+                    launchSingleTop = true
+                }
+            }
             null -> Unit
         }
     }
@@ -425,6 +445,7 @@ private fun UnlockedJournalShell(
             attachmentRepository = container.attachmentRepository,
             settingsRepository = container.settingsRepository,
             insightsRepository = container.insightsRepository,
+            backupDestinationRepository = container.backupDestinationRepository,
         ),
     )
 
@@ -448,6 +469,14 @@ private fun UnlockedJournalShell(
             block()
             val updated = container.settingsRepository.settings.first()
             container.reminderScheduler.rescheduleAll(updated)
+        }
+    }
+
+    fun updateAndSyncAutoBackup(block: suspend () -> Unit) {
+        scope.launch {
+            block()
+            val updated = container.settingsRepository.settings.first()
+            container.automaticBackupScheduler.sync(updated)
         }
     }
 
@@ -867,6 +896,9 @@ private fun UnlockedJournalShell(
                             onToggleHiddenEntry = { entryId, hide ->
                                 moveEntryVaultWithFeedback(entryId, hide, popBack = false)
                             },
+                            onOpenBackupHealth = {
+                                navController.navigate(BackupHealthRoute)
+                            },
                         )
                     }
 
@@ -1192,6 +1224,10 @@ private fun UnlockedJournalShell(
                             onOpenExport = { navController.navigate(ExportRoute()) },
                             onOpenAbout = { navController.navigate(AboutRoute) },
                             onOpenLicenses = { navController.navigate(LicensesRoute) },
+                            backupHealth = backupHealth,
+                            onOpenBackupHealth = { navController.navigate(BackupHealthRoute) },
+                            onOpenAutoBackup = { navController.navigate(AutoBackupRoute) },
+                            onOpenPrivacyProof = { navController.navigate(PrivacyProofRoute) },
                         )
                     }
 
@@ -1290,6 +1326,84 @@ private fun UnlockedJournalShell(
 
                     composable<LicensesRoute> {
                         LicensesScreen(
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<BackupHealthRoute> {
+                        val healthViewModel: BackupHealthViewModel = viewModel(
+                            factory = BackupHealthViewModel.factory(
+                                destinationRepository = container.backupDestinationRepository,
+                                destinationManager = container.backupDestinationManager,
+                                backupManager = container.backupManager,
+                                settingsRepository = container.settingsRepository,
+                                passphraseStore = container.backupPassphraseStore,
+                            ),
+                        )
+                        BackupHealthScreen(
+                            viewModel = healthViewModel,
+                            appLockManager = container.appLockManager,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<AutoBackupRoute> {
+                        val hasRememberedPassphrase by container.backupPassphraseStore.hasSavedPassphrase
+                            .collectAsStateWithLifecycle()
+                        AutoBackupScreen(
+                            settings = settings,
+                            hasDestinations = backupDestinations.isNotEmpty(),
+                            hasRememberedPassphrase = hasRememberedPassphrase,
+                            onToggleEnabled = { enabled ->
+                                updateAndSyncAutoBackup {
+                                    container.settingsRepository.setAutoBackupEnabled(enabled)
+                                }
+                            },
+                            onSelectFrequency = { frequency ->
+                                updateAndSyncAutoBackup {
+                                    container.settingsRepository.setAutoBackupFrequency(frequency)
+                                }
+                            },
+                            onChangeEntryInterval = { interval ->
+                                updateAndSyncAutoBackup {
+                                    container.settingsRepository.setAutoBackupEntryInterval(interval)
+                                }
+                            },
+                            onToggleRequiresCharging = { requiresCharging ->
+                                updateAndSyncAutoBackup {
+                                    container.settingsRepository.setAutoBackupRequiresCharging(requiresCharging)
+                                }
+                            },
+                            onSaveRememberedPassphrase = { chars ->
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        try {
+                                            container.backupPassphraseStore.savePassphrase(chars)
+                                        } finally {
+                                            chars.fill('\u0000')
+                                        }
+                                    }
+                                }
+                            },
+                            onClearRememberedPassphrase = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        container.backupPassphraseStore.clearPassphrase()
+                                    }
+                                }
+                            },
+                            onOpenBackupHealth = {
+                                navController.navigate(BackupHealthRoute) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<PrivacyProofRoute> {
+                        PrivacyProofScreen(
+                            allowScreenshots = settings.allowScreenshots,
                             onBack = { navController.popBackStack() },
                         )
                     }

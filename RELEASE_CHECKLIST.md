@@ -7,7 +7,7 @@ Run these manual checks on a physical Android phone before publishing or install
 - [ ] Confirm the release APK was signed with the permanent upload keystore (`apksigner verify --print-certs app-release.apk`).
 - [ ] Confirm release `applicationId` is `com.ayomidade.journal.android`, `versionCode` incremented, and `versionName` matches the release tag.
 - [ ] Fresh install: onboarding completes, 6-digit PIN setup succeeds, optional post-setup restore prompt appears, and app starts locked after force-stop and relaunch.
-- [ ] Upgrade install over the previous Phase 5 release: Room migrates cleanly from schema v5 to v6 with all existing entries, tags, pins, templates, drafts, and attachments intact and visible (`hidden = 0`).
+- [ ] Upgrade install over the previous Phase 6 release: Room migrates cleanly from schema v6 to v7 (adding `backup_destinations`) with all existing entries (visible and hidden), tags, pins, templates, drafts, and attachments intact.
 - [ ] Side-by-side install: install `app-debug.apk` alongside `app-release.apk`. Confirm two launcher icons (`Velora Debug` and `Velora`), independent PINs/data, working camera capture (`FileProvider`), notifications, widget, and app shortcut on both.
 - [ ] Confirm in Android Settings > Apps > Velora > Permissions that no network/internet, storage, or camera permission is listed or requested.
 
@@ -19,6 +19,19 @@ Run these manual checks on a physical Android phone before publishing or install
 - [ ] Restore via **Merge** and confirm newer `updatedAt` wins, combined pins stay visible, and nothing is deleted.
 - [ ] Confirm restored hidden entries stay hidden until a new vault PIN is configured.
 - [ ] Confirm an older v1, v2, or v3 backup still restores cleanly.
+
+## 2b. Backup destinations, cloud apps, automatic backups, and Privacy proof
+
+- [ ] **Local folder / SD card:** Open **Settings > Backup and restore > Backup health > Add folder**, pick a folder on internal storage (and an SD card if available), set keep count to `2`, place an unrelated file (`notes.txt`) and a fake `.journalbackup` file inside, run 3 backups, and confirm the newest 2 valid backups remain while `notes.txt` and the fake file are untouched.
+- [ ] **Google Drive (create and overwrite):** Tap **Link cloud file**, create a `.journalbackup` file inside Google Drive, run a backup, confirm status (`Verified` or `Saved but not verified`) and the exact message `"Handed to your cloud app. It uploads when your phone is online."`, then run a second backup and confirm it overwrites cleanly without duplicating the file or losing the prior copy on failure.
+- [ ] **Second cloud app:** Repeat **Link cloud file**, backup, and overwrite against another installed cloud provider (such as OneDrive, Dropbox, or MEGA) if available. Verify whether that provider supports read-back verification and confirm any provider that rejects overwrite transitions cleanly to **Needs attention** with a **Pick again** prompt.
+- [ ] **Share once:** Run a one-off backup share via the system share sheet to another app; return to VELORA and confirm the temporary file is removed from cache.
+- [ ] **Airplane mode:** Turn on airplane mode and run backups to both the local folder and the linked cloud file; verify no crash or network error occurs and that the local folder succeeds while the cloud file queues or surfaces honest status.
+- [ ] **Restore and Test a backup from each provider:** Pick a backup from the local folder, Google Drive, and any second cloud app using **Test a backup** (confirm exact counts and that no database entries, settings, or media change) and then restore from one via **Settings > Restore from backup**. Confirm `backup_destinations` stays intact after a Replace restore.
+- [ ] **Cancellation and permission revocation:** Cancel a backup mid-run (especially with large media) and confirm no partial file remains in the destination folder. Revoke persisted access or delete/move the linked cloud file in the cloud app, run a backup, confirm **Needs attention**, then tap **Pick again** to relink.
+- [ ] **Automatic backups:** Open **Settings > Backup and restore > Automatic backups**. Test **After N new entries** (for example `2`) and **Only while charging**; verify reminder-only mode runs without a saved passphrase, then enable **Remember my backup passphrase on this phone**, confirm unattended backup runs (and that the notification is `VISIBILITY_SECRET` with generic wording and no counts or file names), and verify **Remove** clears the saved passphrase.
+- [ ] **Health status and Home card:** Confirm overall status moves between **Not protected**, **Partly protected** (folder only or cloud only), and **Protected** (both enabled folder and cloud within 7 days, showing `"Your journal is safe in more than one place."`), and confirm the Home timeline reminder card reflects attention-needed and health status.
+- [ ] **Privacy proof screen:** Open **Settings > Privacy and lock > Privacy**. Confirm live checks show no `INTERNET`, no `ACCESS_NETWORK_STATE`, Auto Backup off, screenshots blocked (and flips when toggled), database encrypted, plain-language reasons for every listed permission, accurate version/code, and a SHA-256 signing certificate fingerprint matching `apksigner verify --print-certs`.
 
 ## 3. Unencrypted export (Markdown and PDF)
 

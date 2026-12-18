@@ -27,6 +27,11 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -140,6 +145,15 @@ class BackupManager(
         }
     }
 
+    fun isValidBackupHeader(input: InputStream): Boolean {
+        return try {
+            crypto.readHeader(input)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun exportToFile(
         file: File,
         passphrase: CharArray,
@@ -155,6 +169,96 @@ class BackupManager(
         } catch (e: CancellationException) {
             file.delete()
             throw e
+        }
+    }
+
+    /**
+     * Writes and decrypt-verifies a complete encrypted backup into [stagingFile] without recording
+     * lastBackupAt yet. Computes the SHA-256 of the exact ciphertext bytes so destination copies can
+     * be read back and verified against it. Always deletes [stagingFile] on failure or cancellation.
+     */
+    suspend fun exportVerifiedStagingFile(
+        stagingFile: File,
+        passphrase: CharArray,
+        onProgress: (BackupProgress) -> Unit = {},
+    ): StagedBackup = withContext(ioDispatcher) {
+        stagingFile.parentFile?.mkdirs()
+        val digest = MessageDigest.getInstance("SHA-256")
+        var visibleCount = 0
+        try {
+            val result = exportInternal(
+                passphrase = passphrase,
+                openOutput = { DigestOutputStream(FileOutputStream(stagingFile), digest) },
+                openVerifyInput = { FileInputStream(stagingFile) },
+                onProgress = onProgress,
+                checkCacheSpace = true,
+                recordBackup = false,
+                onVisibleCountCaptured = { visibleCount = it },
+            )
+            val hex = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+            StagedBackup(
+                exportResult = result,
+                visibleEntryCount = visibleCount,
+                sizeBytes = stagingFile.length(),
+                sha256Hex = hex,
+            )
+        } catch (e: Throwable) {
+            stagingFile.delete()
+            throw e
+        }
+    }
+
+    suspend fun recordBackupCompleted(atMillis: Long, visibleEntryCount: Int) {
+        settingsRepository.recordBackup(atMillis, visibleEntryCount)
+    }
+
+    /**
+     * Dry-run verification ("Test a backup") from any SAF document URI.
+     * Decrypts and validates every chunk and every attachment SHA-256 without modifying the
+     * database, DataStore, media directory, or restore staging directory.
+     */
+    suspend fun dryRunVerify(
+        uri: Uri,
+        passphrase: CharArray,
+        onProgress: (BackupProgress) -> Unit = {},
+    ): BackupDryRunResult = withContext(ioDispatcher) {
+        val passCopy = passphrase.copyOf()
+        passphrase.fill('\u0000')
+        try {
+            val stream = appContext.contentResolver.openInputStream(uri)
+                ?: throw BackupException.IoError()
+            dryRunStream(stream, passCopy, onProgress)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            throw e.findBackupException() ?: BackupException.IoError(e)
+        } finally {
+            passCopy.fill('\u0000')
+        }
+    }
+
+    /**
+     * Dry-run verification from a local file. Writes nothing to disk and leaves all app state intact.
+     */
+    suspend fun dryRunVerifyFile(
+        file: File,
+        passphrase: CharArray,
+        onProgress: (BackupProgress) -> Unit = {},
+    ): BackupDryRunResult = withContext(ioDispatcher) {
+        val passCopy = passphrase.copyOf()
+        passphrase.fill('\u0000')
+        try {
+            dryRunStream(FileInputStream(file), passCopy, onProgress)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            throw e.findBackupException() ?: BackupException.IoError(e)
+        } finally {
+            passCopy.fill('\u0000')
         }
     }
 
@@ -369,6 +473,8 @@ class BackupManager(
         openVerifyInput: () -> InputStream,
         onProgress: (BackupProgress) -> Unit,
         checkCacheSpace: Boolean = true,
+        recordBackup: Boolean = true,
+        onVisibleCountCaptured: (Int) -> Unit = {},
     ): ExportResult {
         val writePass = passphrase.copyOf()
         val verifyPass = passphrase.copyOf()
@@ -445,7 +551,10 @@ class BackupManager(
             )
 
             val visibleCount = data.entries.count { !it.hidden }
-            settingsRepository.recordBackup(manifest.createdAt, visibleCount)
+            onVisibleCountCaptured(visibleCount)
+            if (recordBackup) {
+                settingsRepository.recordBackup(manifest.createdAt, visibleCount)
+            }
             return ExportResult(
                 entryCount = manifest.entryCount,
                 tagCount = manifest.tagCount,
@@ -530,6 +639,63 @@ class BackupManager(
                 checkCancelled = { ctx.ensureActive() },
             )
         }
+    }
+
+    private suspend fun dryRunStream(
+        rawInput: InputStream,
+        passphrase: CharArray,
+        onProgress: (BackupProgress) -> Unit,
+    ): BackupDryRunResult {
+        val ctx = kotlin.coroutines.coroutineContext
+        onProgress(BackupProgress(BackupStage.PREPARING_KEY, isCancellable = true))
+        var totalMediaBytes = 0L
+        var readBytes = 0L
+        val parsed = rawInput.use { stream ->
+            val buffered = BufferedInputStream(stream, STREAM_BUFFER_SIZE)
+            val gcmIn = crypto.openDecryptingStream(buffered, passphrase) {
+                ctx.ensureActive()
+                onProgress(BackupProgress(BackupStage.VERIFYING_BACKUP, isCancellable = true))
+            }
+            BackupArchive.readAndValidate(
+                input = gcmIn,
+                maxSchemaVersion = JournalDatabase.VERSION,
+                expectAttachmentFiles = true,
+                onManifestParsed = { manifest ->
+                    totalMediaBytes = manifest.totalAttachmentBytes
+                    onProgress(
+                        BackupProgress(
+                            stage = BackupStage.VERIFYING_BACKUP,
+                            bytesProcessed = 0L,
+                            totalBytes = totalMediaBytes,
+                            isCancellable = true,
+                        ),
+                    )
+                },
+                onAttachmentStream = null,
+                onBytesRead = { delta ->
+                    readBytes += delta.toLong()
+                    onProgress(
+                        BackupProgress(
+                            stage = BackupStage.VERIFYING_BACKUP,
+                            bytesProcessed = readBytes.coerceAtMost(totalMediaBytes),
+                            totalBytes = totalMediaBytes,
+                            isCancellable = true,
+                        ),
+                    )
+                },
+                checkCancelled = { ctx.ensureActive() },
+            )
+        }
+        return BackupDryRunResult(
+            entryCount = parsed.preview.entryCount,
+            tagCount = parsed.preview.tagCount,
+            attachmentCount = parsed.preview.attachmentCount,
+            totalAttachmentBytes = parsed.preview.totalAttachmentBytes,
+            earliestDate = parsed.preview.earliestDate,
+            latestDate = parsed.preview.latestDate,
+            createdAt = parsed.preview.createdAt,
+            formatVersion = parsed.manifest.formatVersion,
+        )
     }
 
     private fun verifyWrittenBackup(
@@ -713,10 +879,23 @@ class BackupManager(
 
     companion object {
         const val FILE_EXTENSION = "journalbackup"
+        const val MIME_TYPE = "application/octet-stream"
+        const val DEFAULT_CLOUD_FILE_NAME = "velora-journal.$FILE_EXTENSION"
         private const val SHARE_CACHE_DIR = "backup_share"
         private const val STREAM_BUFFER_SIZE = 65_536
+        private val TIMESTAMP_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss", Locale.US).withZone(ZoneOffset.UTC)
 
         fun suggestedBackupFileName(date: CalendarDate): String =
             "journal-backup-${date.toIsoString()}.$FILE_EXTENSION"
+
+        fun timestampedBackupFileName(epochMillis: Long, collisionIndex: Int = 0): String {
+            val stamp = TIMESTAMP_FORMATTER.format(Instant.ofEpochMilli(epochMillis))
+            return if (collisionIndex <= 0) {
+                "journal-backup-$stamp.$FILE_EXTENSION"
+            } else {
+                "journal-backup-$stamp-${collisionIndex + 1}.$FILE_EXTENSION"
+            }
+        }
     }
 }

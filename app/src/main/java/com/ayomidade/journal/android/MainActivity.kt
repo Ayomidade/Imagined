@@ -205,6 +205,7 @@ class MainActivity : FragmentActivity() {
         private val ALLOWED_DESTINATIONS = setOf(
             ReminderContract.DESTINATION_NEW_ENTRY,
             ReminderContract.DESTINATION_SETTINGS,
+            ReminderContract.DESTINATION_BACKUP_HEALTH,
         )
     }
 }

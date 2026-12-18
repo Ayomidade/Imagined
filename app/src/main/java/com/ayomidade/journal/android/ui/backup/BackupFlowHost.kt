@@ -49,6 +49,7 @@ fun BackupFlowHost(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
         appLockManager.isExternalPickerActive = false
+        viewModel.onShareCompleted()
     }
 
     LaunchedEffect(viewModel) {

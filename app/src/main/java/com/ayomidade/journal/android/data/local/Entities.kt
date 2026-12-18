@@ -196,3 +196,33 @@ data class TemplateEntity(
     val updatedAt: Long,
     val sortOrder: Int = 0,
 )
+
+/**
+ * Local-only backup destination (folder or linked cloud document via SAF).
+ * Intentionally excluded from backup archives and restore operations.
+ */
+@Entity(
+    tableName = "backup_destinations",
+    indices = [
+        Index(value = ["uri"], unique = true),
+        Index(value = ["type", "enabled"]),
+    ],
+)
+data class BackupDestinationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    /** "local_folder" or "cloud_file". */
+    val type: String,
+    val label: String,
+    val uri: String,
+    /** UTC epoch milliseconds of the last backup attempt, or null if never run. */
+    val lastAttemptAt: Long? = null,
+    /** UTC epoch milliseconds of the last successful backup, or null if never succeeded. */
+    val lastSuccessAt: Long? = null,
+    /** "never_run", "verified", "saved_unverified", "failed", or "needs_attention". */
+    val lastStatus: String,
+    /** Ciphertext size in bytes of the last successful backup, or null. */
+    val lastSizeBytes: Long? = null,
+    /** Number of dated backups to retain for folder destinations (1..20). */
+    val keepCount: Int,
+    val enabled: Boolean,
+)

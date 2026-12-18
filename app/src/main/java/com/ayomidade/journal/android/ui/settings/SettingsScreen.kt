@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.BuildConfig
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.backup.BackupHealthSnapshot
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.model.WeekStart
@@ -112,6 +114,10 @@ fun SettingsScreen(
     onOpenExport: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
+    backupHealth: BackupHealthSnapshot = BackupHealthSnapshot(),
+    onOpenBackupHealth: () -> Unit = {},
+    onOpenAutoBackup: () -> Unit = {},
+    onOpenPrivacyProof: () -> Unit = {},
 ) {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val biometricEnabledControl = biometricAvailability == BiometricAvailability.AVAILABLE
@@ -197,6 +203,14 @@ fun SettingsScreen(
                         enabled = true,
                         onCheckedChange = onToggleAllowScreenshots,
                         testTag = "settings_screenshots_switch",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.VerifiedUser,
+                        title = stringResource(R.string.settings_privacy_proof_title),
+                        subtitle = stringResource(R.string.settings_privacy_proof_subtitle),
+                        onClick = onOpenPrivacyProof,
+                        testTag = "settings_privacy_proof_row",
                     )
                     SettingsDivider()
                     SettingsActionRow(
@@ -329,6 +343,9 @@ fun SettingsScreen(
                     onUndoRestore = onUndoRestore,
                     onDeleteSafetySnapshot = onDeleteSafetySnapshot,
                     onOpenExport = onOpenExport,
+                    backupHealth = backupHealth,
+                    onOpenBackupHealth = onOpenBackupHealth,
+                    onOpenAutoBackup = onOpenAutoBackup,
                 )
             }
 

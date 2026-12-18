@@ -197,6 +197,13 @@ This product includes software developed by the OpenSSL Project for use in the O
             copyright = AOSP_COPYRIGHT,
         ),
         LicenseEntry(
+            name = "AndroidX WorkManager Runtime KTX",
+            coordinate = "androidx.work:work-runtime-ktx",
+            version = "2.10.1",
+            licenseName = APACHE_2,
+            copyright = AOSP_COPYRIGHT,
+        ),
+        LicenseEntry(
             name = "Kotlinx Coroutines Android",
             coordinate = "org.jetbrains.kotlinx:kotlinx-coroutines-android",
             version = "1.10.2",

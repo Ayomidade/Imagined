@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.ayomidade.journal.android.backup.AutoBackupFrequency
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.model.WeekStart
@@ -54,6 +55,16 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 writtenTodayDateIso = prefs[KEY_WRITTEN_TODAY_DATE],
                 cachedEntryCount = (prefs[KEY_CACHED_ENTRY_COUNT] ?: 0).coerceAtLeast(0),
                 lastBackupNotificationDateIso = prefs[KEY_LAST_BACKUP_NOTIFICATION_DATE],
+                autoBackupEnabled = prefs[KEY_AUTO_BACKUP_ENABLED] ?: false,
+                autoBackupFrequency = AutoBackupFrequency.fromStorage(prefs[KEY_AUTO_BACKUP_FREQUENCY]),
+                autoBackupEntryInterval = AutoBackupFrequency.clampEntryInterval(
+                    prefs[KEY_AUTO_BACKUP_ENTRY_INTERVAL] ?: AutoBackupFrequency.DEFAULT_ENTRY_INTERVAL,
+                ),
+                autoBackupRequiresCharging = prefs[KEY_AUTO_BACKUP_REQUIRES_CHARGING] ?: false,
+                entriesSinceLastAutoBackup = (prefs[KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP] ?: 0).coerceAtLeast(0),
+                cachedFolderBackupAt = prefs[KEY_CACHED_FOLDER_BACKUP_AT],
+                cachedCloudBackupAt = prefs[KEY_CACHED_CLOUD_BACKUP_AT],
+                cachedDestinationNeedsAttention = prefs[KEY_CACHED_DEST_NEEDS_ATTENTION] ?: false,
             )
         }
 
@@ -171,8 +182,60 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit {
             it[KEY_LAST_BACKUP_AT] = atMillis
             it[KEY_LAST_BACKUP_ENTRY_COUNT] = entryCount
+            it[KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP] = 0
             it.remove(KEY_REMINDER_DISMISSED_UNTIL)
             it.remove(KEY_LAST_BACKUP_NOTIFICATION_DATE)
+        }
+    }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_BACKUP_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoBackupFrequency(frequency: AutoBackupFrequency) {
+        dataStore.edit { it[KEY_AUTO_BACKUP_FREQUENCY] = frequency.storageValue }
+    }
+
+    suspend fun setAutoBackupEntryInterval(interval: Int) {
+        dataStore.edit {
+            it[KEY_AUTO_BACKUP_ENTRY_INTERVAL] = AutoBackupFrequency.clampEntryInterval(interval)
+        }
+    }
+
+    suspend fun setAutoBackupRequiresCharging(requiresCharging: Boolean) {
+        dataStore.edit { it[KEY_AUTO_BACKUP_REQUIRES_CHARGING] = requiresCharging }
+    }
+
+    suspend fun incrementEntriesSinceLastAutoBackup(): Int {
+        var updated = 0
+        dataStore.edit {
+            updated = ((it[KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP] ?: 0).coerceAtLeast(0)) + 1
+            it[KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP] = updated
+        }
+        return updated
+    }
+
+    suspend fun resetEntriesSinceLastAutoBackup() {
+        dataStore.edit { it[KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP] = 0 }
+    }
+
+    suspend fun updateCachedDestinationSummary(
+        lastFolderBackupAt: Long?,
+        lastCloudBackupAt: Long?,
+        needsAttention: Boolean,
+    ) {
+        dataStore.edit {
+            if (lastFolderBackupAt == null) {
+                it.remove(KEY_CACHED_FOLDER_BACKUP_AT)
+            } else {
+                it[KEY_CACHED_FOLDER_BACKUP_AT] = lastFolderBackupAt
+            }
+            if (lastCloudBackupAt == null) {
+                it.remove(KEY_CACHED_CLOUD_BACKUP_AT)
+            } else {
+                it[KEY_CACHED_CLOUD_BACKUP_AT] = lastCloudBackupAt
+            }
+            it[KEY_CACHED_DEST_NEEDS_ATTENTION] = needsAttention
         }
     }
 
@@ -222,6 +285,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_WRITTEN_TODAY_DATE = stringPreferencesKey("written_today_date")
         private val KEY_CACHED_ENTRY_COUNT = intPreferencesKey("cached_entry_count")
         private val KEY_LAST_BACKUP_NOTIFICATION_DATE = stringPreferencesKey("last_backup_notification_date")
+
+        private val KEY_AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        private val KEY_AUTO_BACKUP_FREQUENCY = stringPreferencesKey("auto_backup_frequency")
+        private val KEY_AUTO_BACKUP_ENTRY_INTERVAL = intPreferencesKey("auto_backup_entry_interval")
+        private val KEY_AUTO_BACKUP_REQUIRES_CHARGING = booleanPreferencesKey("auto_backup_requires_charging")
+        private val KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP = intPreferencesKey("entries_since_last_auto_backup")
+        private val KEY_CACHED_FOLDER_BACKUP_AT = longPreferencesKey("cached_folder_backup_at")
+        private val KEY_CACHED_CLOUD_BACKUP_AT = longPreferencesKey("cached_cloud_backup_at")
+        private val KEY_CACHED_DEST_NEEDS_ATTENTION = booleanPreferencesKey("cached_dest_needs_attention")
 
         fun encodeDays(days: Set<Int>): String =
             days.filter { it in 1..7 }.sorted().joinToString(",")

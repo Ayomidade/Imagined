@@ -119,6 +119,70 @@ object ReminderNotifications {
         }.getOrDefault(false)
     }
 
+    fun buildBackupFailedNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_BACKUP_HEALTH,
+            requestCode = ReminderContract.REQUEST_CODE_BACKUP_HEALTH_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_BACKUP)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.auto_backup_notif_failed_title))
+            .setContentText(context.getString(R.string.auto_backup_notif_failed_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    fun buildBackupNeedsAttentionNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_BACKUP_HEALTH,
+            requestCode = ReminderContract.REQUEST_CODE_BACKUP_HEALTH_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_BACKUP)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.auto_backup_notif_attention_title))
+            .setContentText(context.getString(R.string.auto_backup_notif_attention_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postBackupFailed(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
+                buildBackupFailedNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postBackupNeedsAttention(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
+                buildBackupNeedsAttentionNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
     private fun buildLaunchPendingIntent(
         context: Context,
         destination: String,
