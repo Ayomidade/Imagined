@@ -1,5 +1,5 @@
 {
-  "name": "VELORA",
+  "name": "Velora",
   "description": "Your life. Your thoughts. Your world. A private, offline personal journal stored and encrypted on your device.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

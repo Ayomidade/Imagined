@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.model.Attachment
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.theme.BrandCream
 import com.ayomidade.journal.android.ui.theme.InkDeepest
 
@@ -93,6 +94,7 @@ fun PhotoViewerScreen(
     if (showDeleteDialog && currentPhoto != null) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
+            properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.media_viewer_delete_title)) },
             text = { Text(stringResource(R.string.media_viewer_delete_message)) },
             confirmButton = {

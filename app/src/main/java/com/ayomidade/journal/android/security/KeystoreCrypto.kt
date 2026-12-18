@@ -14,9 +14,9 @@ import javax.crypto.spec.GCMParameterSpec
  * Encrypts and decrypts small secrets using a non-exportable AES-256-GCM key stored in
  * the Android Keystore. Ciphertext wire format: [1-byte ivLength][iv][ciphertext + 16-byte tag].
  */
-class KeystoreCrypto(private val keyAlias: String) {
+open class KeystoreCrypto(private val keyAlias: String) {
 
-    fun encrypt(plaintext: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray {
+    open fun encrypt(plaintext: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         if (associatedData.isNotEmpty()) {
@@ -32,7 +32,7 @@ class KeystoreCrypto(private val keyAlias: String) {
             .array()
     }
 
-    fun decrypt(payload: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray {
+    open fun decrypt(payload: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray {
         require(payload.size > 1 + GCM_TAG_BYTES) { "Encrypted payload is too short" }
         val ivLength = payload[0].toInt() and 0xFF
         require(payload.size > 1 + ivLength + GCM_TAG_BYTES) { "Encrypted payload is truncated" }

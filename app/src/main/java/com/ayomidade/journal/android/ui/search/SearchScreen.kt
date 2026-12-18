@@ -106,6 +106,9 @@ fun SearchScreen(
     onManageTags: () -> Unit,
     onTagClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onTogglePinEntry: ((Long) -> Unit)? = null,
+    onExportEntry: ((Long) -> Unit)? = null,
+    onToggleHiddenEntry: ((Long, Boolean) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -176,6 +179,9 @@ fun SearchScreen(
                         onEdit = { onEditEntry(selected.id) },
                         onDelete = { onDeleteEntry(selected.id) },
                         onTagClick = onTagClick,
+                        onTogglePin = onTogglePinEntry?.let { cb -> { cb(selected.id) } },
+                        onExport = onExportEntry?.let { cb -> { cb(selected.id) } },
+                        onToggleHidden = onToggleHiddenEntry?.let { cb -> { hide -> cb(selected.id, hide) } },
                     )
                 } else {
                     Box(

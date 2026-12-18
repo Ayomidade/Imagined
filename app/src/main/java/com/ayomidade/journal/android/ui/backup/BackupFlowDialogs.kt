@@ -52,7 +52,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.backup.BackupEstimate
 import com.ayomidade.journal.android.backup.BackupProgress
@@ -64,6 +63,8 @@ import com.ayomidade.journal.android.backup.evaluatePassphraseStrength
 import com.ayomidade.journal.android.media.formatByteSize
 import com.ayomidade.journal.android.model.formatBackupDateTime
 import com.ayomidade.journal.android.model.formatMedium
+import com.ayomidade.journal.android.ui.security.NoClipboardSelection
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @Composable
@@ -84,6 +85,7 @@ fun ExportPassphraseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_export_title)) },
         text = {
             Column(
@@ -277,30 +279,32 @@ private fun PassphraseField(
     isError: Boolean,
     testTag: String,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        isError = isError,
-        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Password,
-            autoCorrectEnabled = false,
-            capitalization = KeyboardCapitalization.None,
-        ),
-        trailingIcon = {
-            IconButton(onClick = onToggleVisible) {
-                Icon(
-                    imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = stringResource(
-                        if (visible) R.string.backup_passphrase_hide_cd else R.string.backup_passphrase_show_cd,
-                    ),
-                )
-            }
-        },
-        modifier = Modifier.fillMaxWidth().testTag(testTag),
-    )
+    NoClipboardSelection {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            singleLine = true,
+            isError = isError,
+            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+                capitalization = KeyboardCapitalization.None,
+            ),
+            trailingIcon = {
+                IconButton(onClick = onToggleVisible) {
+                    Icon(
+                        imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = stringResource(
+                            if (visible) R.string.backup_passphrase_hide_cd else R.string.backup_passphrase_show_cd,
+                        ),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth().testTag(testTag),
+        )
+    }
 }
 
 @Composable
@@ -314,6 +318,7 @@ fun RestorePassphraseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_restore_passphrase_title)) },
         text = {
             Column(
@@ -394,6 +399,7 @@ fun RestorePreviewDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_preview_title)) },
         text = {
             Column(
@@ -577,6 +583,7 @@ fun ConfirmReplaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_confirm_replace_title)) },
         text = {
             Column(
@@ -639,6 +646,7 @@ fun ConfirmUndoRestoreDialog(
     val formattedDate = formatBackupDateTime(snapshotAt)
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_confirm_undo_title)) },
         text = {
             Text(
@@ -679,6 +687,7 @@ fun ConfirmDeleteSnapshotDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_confirm_delete_snapshot_title)) },
         text = {
             Text(
@@ -728,7 +737,7 @@ fun BackupWorkingDialog(
     }
     AlertDialog(
         onDismissRequest = { if (progress.isCancellable) onCancel() },
-        properties = DialogProperties(
+        properties = secureDialogProperties(
             dismissOnBackPress = progress.isCancellable,
             dismissOnClickOutside = false,
         ),
@@ -798,6 +807,7 @@ fun BackupErrorDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.backup_error_title)) },
         text = {
             Text(

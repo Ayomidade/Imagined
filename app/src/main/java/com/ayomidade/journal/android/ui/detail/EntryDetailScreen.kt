@@ -19,9 +19,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +74,8 @@ import com.ayomidade.journal.android.ui.components.VeloraEmptyState
 import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.media.PhotoAttachmentGrid
 import com.ayomidade.journal.android.ui.media.VoiceNotePlayerRow
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
+import com.ayomidade.journal.android.ui.security.securePopupProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -124,10 +135,26 @@ fun EntryDetailScreen(
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onTagClick: (String) -> Unit = {},
+    onTogglePin: ((Long) -> Unit)? = null,
+    onExport: ((Long) -> Unit)? = null,
+    onToggleHidden: ((Long, Boolean) -> Unit)? = null,
+    isVaultUnlocked: Boolean = false,
+    onVaultLocked: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDeleteDialog by remember { mutableStateOf(false) }
-    val loadedEntry = (state as? EntryDetailUiState.Loaded)?.entry
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    val rawLoadedEntry = (state as? EntryDetailUiState.Loaded)?.entry
+    val blockedByVaultLock = rawLoadedEntry?.hidden == true && !isVaultUnlocked
+    val loadedEntry = if (blockedByVaultLock) null else rawLoadedEntry
+
+    LaunchedEffect(blockedByVaultLock) {
+        if (blockedByVaultLock) {
+            showDeleteDialog = false
+            showOverflowMenu = false
+            onVaultLocked()
+        }
+    }
 
     if (showDeleteDialog && loadedEntry != null) {
         DeleteEntryDialog(
@@ -158,6 +185,28 @@ fun EntryDetailScreen(
                 },
                 actions = {
                     if (loadedEntry != null) {
+                        if (onTogglePin != null && !loadedEntry.hidden) {
+                            IconButton(
+                                onClick = { onTogglePin(loadedEntry.id) },
+                                modifier = Modifier.testTag("detail_pin_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (loadedEntry.isPinned) {
+                                        Icons.Rounded.PushPin
+                                    } else {
+                                        Icons.Outlined.PushPin
+                                    },
+                                    contentDescription = stringResource(
+                                        if (loadedEntry.isPinned) R.string.unpin_action else R.string.pin_action,
+                                    ),
+                                    tint = if (loadedEntry.isPinned) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { onEdit(loadedEntry.id) },
                             modifier = Modifier.testTag("detail_edit_button"),
@@ -175,6 +224,28 @@ fun EntryDetailScreen(
                                 imageVector = Icons.Outlined.DeleteOutline,
                                 contentDescription = stringResource(R.string.action_delete),
                             )
+                        }
+                        if (onExport != null || onToggleHidden != null) {
+                            Box {
+                                IconButton(
+                                    onClick = { showOverflowMenu = true },
+                                    modifier = Modifier.testTag("detail_more_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = stringResource(R.string.entry_more_actions_cd),
+                                    )
+                                }
+                                EntryDetailOverflowMenu(
+                                    expanded = showOverflowMenu,
+                                    isHidden = loadedEntry.hidden,
+                                    onDismiss = { showOverflowMenu = false },
+                                    onExport = onExport?.let { cb -> { cb(loadedEntry.id) } },
+                                    onToggleHidden = onToggleHidden?.let { cb ->
+                                        { cb(loadedEntry.id, !loadedEntry.hidden) }
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -202,18 +273,20 @@ fun EntryDetailScreen(
                     )
                 }
                 is EntryDetailUiState.Loaded -> {
-                    EntryDetailPane(
-                        entry = current.entry,
-                        attachments = current.attachments,
-                        bitmapCache = bitmapCache,
-                        voiceNotePlayer = voiceNotePlayer,
-                        photoColumns = photoColumns,
-                        onOpenPhotoViewer = onOpenPhotoViewer,
-                        showInlineActions = false,
-                        onEdit = { onEdit(current.entry.id) },
-                        onDelete = { onDelete(current.entry.id) },
-                        onTagClick = onTagClick,
-                    )
+                    if (!blockedByVaultLock) {
+                        EntryDetailPane(
+                            entry = current.entry,
+                            attachments = current.attachments,
+                            bitmapCache = bitmapCache,
+                            voiceNotePlayer = voiceNotePlayer,
+                            photoColumns = photoColumns,
+                            onOpenPhotoViewer = onOpenPhotoViewer,
+                            showInlineActions = false,
+                            onEdit = { onEdit(current.entry.id) },
+                            onDelete = { onDelete(current.entry.id) },
+                            onTagClick = onTagClick,
+                        )
+                    }
                 }
             }
         }
@@ -236,12 +309,16 @@ fun EntryDetailPane(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onTagClick: (String) -> Unit = {},
+    onTogglePin: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
+    onToggleHidden: ((Boolean) -> Unit)? = null,
 ) {
     val accents = LocalBrandAccents.current
     val playbackState by voiceNotePlayer.state.collectAsStateWithLifecycle()
     val photos = remember(attachments) { attachments.filter { it.isPhoto } }
     val voiceNotes = remember(attachments) { attachments.filter { it.isAudio } }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     if (showDeleteDialog) {
         DeleteEntryDialog(
@@ -282,6 +359,28 @@ fun EntryDetailPane(
                 }
                 if (showInlineActions) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onTogglePin != null && !entry.hidden) {
+                            IconButton(
+                                onClick = onTogglePin,
+                                modifier = Modifier.testTag("pane_detail_pin_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (entry.isPinned) {
+                                        Icons.Rounded.PushPin
+                                    } else {
+                                        Icons.Outlined.PushPin
+                                    },
+                                    contentDescription = stringResource(
+                                        if (entry.isPinned) R.string.unpin_action else R.string.pin_action,
+                                    ),
+                                    tint = if (entry.isPinned) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = onEdit,
                             modifier = Modifier.testTag("pane_detail_edit_button"),
@@ -300,6 +399,26 @@ fun EntryDetailPane(
                                 contentDescription = stringResource(R.string.action_delete),
                             )
                         }
+                        if (onExport != null || onToggleHidden != null) {
+                            Box {
+                                IconButton(
+                                    onClick = { showOverflowMenu = true },
+                                    modifier = Modifier.testTag("pane_detail_more_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = stringResource(R.string.entry_more_actions_cd),
+                                    )
+                                }
+                                EntryDetailOverflowMenu(
+                                    expanded = showOverflowMenu,
+                                    isHidden = entry.hidden,
+                                    onDismiss = { showOverflowMenu = false },
+                                    onExport = onExport,
+                                    onToggleHidden = onToggleHidden?.let { cb -> { cb(!entry.hidden) } },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -316,7 +435,7 @@ fun EntryDetailPane(
                 Text(
                     text = stringResource(R.string.entry_untitled),
                     style = MaterialTheme.typography.headlineMedium.copy(fontStyle = FontStyle.Italic),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
                 )
             }
 
@@ -382,12 +501,67 @@ fun EntryDetailPane(
 }
 
 @Composable
+private fun EntryDetailOverflowMenu(
+    expanded: Boolean,
+    isHidden: Boolean,
+    onDismiss: () -> Unit,
+    onExport: (() -> Unit)?,
+    onToggleHidden: (() -> Unit)?,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        properties = securePopupProperties(),
+    ) {
+        if (onExport != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.export_entry_action)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.FileDownload,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onExport()
+                },
+                modifier = Modifier.testTag("detail_menu_export"),
+            )
+        }
+        if (onToggleHidden != null) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isHidden) R.string.vault_action_move_out else R.string.vault_action_move_in,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isHidden) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onToggleHidden()
+                },
+                modifier = Modifier.testTag("detail_menu_vault_toggle"),
+            )
+        }
+    }
+}
+
+@Composable
 fun DeleteEntryDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.detail_delete_title)) },
         text = { Text(stringResource(R.string.detail_delete_message)) },
         confirmButton = {

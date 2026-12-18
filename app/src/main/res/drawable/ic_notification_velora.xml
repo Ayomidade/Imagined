@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp monochrome Velora orbital arc, V ribbon, and spark for status bar notifications -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M19.37,6.84 A9,9 0 1,1 13.56,3.14" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8.1,9.9 Q10.7,13.6 12,16.2 Q13.6,12.7 16.1,9.2" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17.2,3.7 A1.35,1.35 0 1,0 17.2,6.4 A1.35,1.35 0 1,0 17.2,3.7 Z" />
+</vector>

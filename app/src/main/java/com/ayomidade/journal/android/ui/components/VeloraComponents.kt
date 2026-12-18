@@ -75,6 +75,7 @@ import com.ayomidade.journal.android.ui.theme.VeloraLavender
 import com.ayomidade.journal.android.ui.theme.VeloraMidnight
 import com.ayomidade.journal.android.ui.theme.VeloraPureWhite
 import com.ayomidade.journal.android.ui.theme.VeloraPurple
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -400,7 +401,7 @@ fun VeloraEmblem(
 @Composable
 fun VeloraWordmark(
     modifier: Modifier = Modifier,
-    text: String = stringResource(R.string.app_name),
+    text: String = stringResource(R.string.app_name).uppercase(Locale.ROOT),
     fontSize: TextUnit = 20.sp,
     letterSpacing: TextUnit = 3.2.sp,
     color: Color = MaterialTheme.colorScheme.onBackground,

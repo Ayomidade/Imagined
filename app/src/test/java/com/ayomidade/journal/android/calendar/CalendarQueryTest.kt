@@ -10,7 +10,9 @@ import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.model.JournalYearMonth
 import com.ayomidade.journal.android.model.Mood
+import com.ayomidade.journal.android.model.TimelineInsightsPreview
 import com.ayomidade.journal.android.model.WeekStart
+import com.ayomidade.journal.android.prompts.WritingPrompts
 import com.ayomidade.journal.android.ui.home.HomeUiState
 import com.ayomidade.journal.android.ui.home.findTimelineIndexForDate
 import kotlinx.coroutines.Dispatchers
@@ -229,6 +231,17 @@ class CalendarQueryTest {
         assertEquals(2, findTimelineIndexForDate(withBanners, d17))
         assertEquals(5, findTimelineIndexForDate(withBanners, d10))
         assertEquals(7, findTimelineIndexForDate(withBanners, d02))
+
+        // 1 backup + 1 draft + (1 pinned header + 2 pinned entries) + 1 onThisDay + 1 prompt + 1 insights = 8
+        val withAllFeatures = withBanners.copy(
+            pinnedEntries = listOf(dummyEntry(1, d17), dummyEntry(3, d10)),
+            onThisDayEntries = listOf(dummyEntry(99, CalendarDate(2025, 12, 17))),
+            promptOfTheDay = WritingPrompts.promptOfTheDay(d17),
+            insightsPreview = TimelineInsightsPreview(allTimeCount = 4),
+        )
+        assertEquals(8, findTimelineIndexForDate(withAllFeatures, d17))
+        assertEquals(11, findTimelineIndexForDate(withAllFeatures, d10))
+        assertEquals(13, findTimelineIndexForDate(withAllFeatures, d02))
 
         val empty = plain.copy(dayGroups = emptyList())
         assertNull(findTimelineIndexForDate(empty, d17))

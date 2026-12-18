@@ -9,6 +9,8 @@ import com.ayomidade.journal.android.data.local.EntryFtsEntity
 import com.ayomidade.journal.android.data.local.EntryTagCrossRef
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.TagEntity
+import com.ayomidade.journal.android.data.local.TemplateDao
+import com.ayomidade.journal.android.data.local.TemplateEntity
 import com.ayomidade.journal.android.model.AttachmentState
 import java.util.Locale
 
@@ -20,6 +22,7 @@ internal class BackupDatabaseApplier(
     private val entryDao: EntryDao,
     private val draftDao: DraftDao,
     private val attachmentDao: AttachmentDao,
+    private val templateDao: TemplateDao,
 ) {
     suspend fun replaceAll(
         data: BackupData,
@@ -31,6 +34,7 @@ internal class BackupDatabaseApplier(
         entryDao.deleteAllCrossRefs()
         entryDao.deleteAllEntries()
         entryDao.deleteAllTags()
+        templateDao.deleteAll()
 
         val tagIdByUuid = HashMap<String, Long>(data.tags.size * 2)
         if (data.tags.isNotEmpty()) {
@@ -62,6 +66,8 @@ internal class BackupDatabaseApplier(
                     entryDate = entry.entryDate,
                     createdAt = entry.createdAt,
                     updatedAt = entry.updatedAt,
+                    pinnedAt = if (entry.hidden) null else entry.pinnedAt,
+                    hidden = entry.hidden,
                 )
             }
             entryEntities.chunked(BATCH_SIZE).forEachIndexed { batchIndex, batch ->
@@ -89,6 +95,13 @@ internal class BackupDatabaseApplier(
             val entities = attachments.map { att -> att.toEntity(entryIdByUuid.getValue(att.entryUuid)) }
             entities.chunked(BATCH_SIZE).forEach { batch ->
                 attachmentDao.insertAll(batch)
+            }
+        }
+
+        if (data.templates.isNotEmpty()) {
+            val templateEntities = data.templates.map { it.toEntity() }
+            templateEntities.chunked(BATCH_SIZE).forEach { batch ->
+                templateDao.insertAll(batch)
             }
         }
 
@@ -207,6 +220,8 @@ internal class BackupDatabaseApplier(
                         entryDate = backupEntry.entryDate,
                         createdAt = backupEntry.createdAt,
                         updatedAt = backupEntry.updatedAt,
+                        pinnedAt = if (backupEntry.hidden) null else backupEntry.pinnedAt,
+                        hidden = backupEntry.hidden,
                     ),
                 )
                 entryIdByUuid[backupEntry.uuid] = newId
@@ -224,6 +239,8 @@ internal class BackupDatabaseApplier(
                         entryDate = backupEntry.entryDate,
                         createdAt = backupEntry.createdAt,
                         updatedAt = backupEntry.updatedAt,
+                        pinnedAt = if (backupEntry.hidden) null else backupEntry.pinnedAt,
+                        hidden = backupEntry.hidden,
                     ),
                 )
                 entryDao.clearTagsForEntry(existing.id)
@@ -259,12 +276,36 @@ internal class BackupDatabaseApplier(
             }
         }
 
+        if (data.templates.isNotEmpty()) {
+            val existingByUuid = templateDao.getAllOnce().associateBy { it.uuid }
+            val toInsert = mutableListOf<TemplateEntity>()
+            for (backupTemplate in data.templates) {
+                val existing = existingByUuid[backupTemplate.uuid]
+                if (existing == null) {
+                    toInsert.add(backupTemplate.toEntity())
+                } else if (backupTemplate.updatedAt > existing.updatedAt) {
+                    templateDao.update(
+                        existing.copy(
+                            name = backupTemplate.name.trim(),
+                            body = backupTemplate.body,
+                            createdAt = backupTemplate.createdAt,
+                            updatedAt = backupTemplate.updatedAt,
+                            sortOrder = backupTemplate.sortOrder,
+                        ),
+                    )
+                }
+            }
+            toInsert.chunked(BATCH_SIZE).forEach { batch ->
+                templateDao.insertAll(batch)
+            }
+        }
+
         return RestoreResult(
             mode = RestoreMode.MERGE,
             addedCount = added,
             updatedCount = updated,
             unchangedCount = unchanged,
-            totalEntries = entryDao.countEntries(),
+            totalEntries = entryDao.countAllEntries(),
             totalTags = entryDao.getAllTagsOnce().size,
             restoredAttachments = addedAttachments,
         )
@@ -311,6 +352,15 @@ internal class BackupDatabaseApplier(
         state = AttachmentState.ACTIVE.storageValue,
         pendingDeleteAt = null,
         isFileMissing = false,
+    )
+
+    private fun BackupTemplate.toEntity(): TemplateEntity = TemplateEntity(
+        uuid = uuid,
+        name = name.trim(),
+        body = body,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        sortOrder = sortOrder,
     )
 
     companion object {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Quick capture widget (dark theme) -->
+    <color name="widget_bg">#FF161833</color>
+    <color name="widget_stroke">#FF2F3360</color>
+    <color name="widget_icon_bg">#FF2E1E5C</color>
+    <color name="widget_icon">#FFC7B5FF</color>
+    <color name="widget_text">#FFF3F2FC</color>
+</resources>

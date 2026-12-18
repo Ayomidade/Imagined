@@ -69,6 +69,8 @@ import com.ayomidade.journal.android.model.TagSort
 import com.ayomidade.journal.android.model.TagWithCount
 import com.ayomidade.journal.android.ui.components.VeloraEmptyState
 import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
+import com.ayomidade.journal.android.ui.security.securePopupProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,6 +120,7 @@ fun TagsScreen(
                 renamingTag = null
                 renameInvalid = false
             },
+            properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.tags_rename_title)) },
             text = {
                 Column {
@@ -168,6 +171,7 @@ fun TagsScreen(
         val (source, target) = activeConflict
         AlertDialog(
             onDismissRequest = { conflictPair = null },
+            properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.tags_conflict_title)) },
             text = {
                 Text(stringResource(R.string.tags_conflict_message, target.name, source.name))
@@ -201,6 +205,7 @@ fun TagsScreen(
         }
         AlertDialog(
             onDismissRequest = { mergingSource = null },
+            properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.tags_merge_title, activeMergeSource.name)) },
             text = {
                 if (candidates.isEmpty()) {
@@ -260,6 +265,7 @@ fun TagsScreen(
         val (source, target) = activeMergeConfirm
         AlertDialog(
             onDismissRequest = { mergeConfirmPair = null },
+            properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.tags_merge_confirm_title)) },
             text = {
                 Text(stringResource(R.string.tags_merge_confirm_message, source.name, target.name))
@@ -287,6 +293,7 @@ fun TagsScreen(
     if (activeDelete != null) {
         AlertDialog(
             onDismissRequest = { deletingTag = null },
+            properties = secureDialogProperties(),
             title = { Text(stringResource(R.string.tags_delete_title, activeDelete.name)) },
             text = {
                 Text(
@@ -499,6 +506,7 @@ private fun TagManagementRow(
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
+                properties = securePopupProperties(),
             ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.tags_action_rename)) },

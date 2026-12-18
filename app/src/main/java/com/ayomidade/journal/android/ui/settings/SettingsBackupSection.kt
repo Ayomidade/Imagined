@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Shield
@@ -39,6 +40,7 @@ internal fun SettingsBackupSection(
     onRestoreFromBackup: () -> Unit,
     onUndoRestore: () -> Unit,
     onDeleteSafetySnapshot: () -> Unit,
+    onOpenExport: () -> Unit = {},
 ) {
     val lastBackupAt = settings.lastBackupAt
     val statusText = if (lastBackupAt == null) {
@@ -97,6 +99,14 @@ internal fun SettingsBackupSection(
             subtitle = stringResource(R.string.backup_action_restore_subtitle),
             onClick = onRestoreFromBackup,
             testTag = "settings_restore_backup_row",
+        )
+        SettingsDivider()
+        SettingsActionRow(
+            icon = Icons.Outlined.FileDownload,
+            title = stringResource(R.string.settings_export_title),
+            subtitle = stringResource(R.string.settings_export_subtitle),
+            onClick = onOpenExport,
+            testTag = "settings_export_row",
         )
         val snapshotAt = settings.safetySnapshotAt
         if (hasSafetySnapshot && snapshotAt != null) {

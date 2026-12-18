@@ -222,7 +222,7 @@ fun LockScreen(
 }
 
 @Composable
-private fun formatDurationShort(durationMs: Long): String {
+internal fun formatDurationShort(durationMs: Long): String {
     val totalSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L).toInt()
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60

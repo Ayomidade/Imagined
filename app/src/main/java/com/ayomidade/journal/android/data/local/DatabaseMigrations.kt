@@ -75,7 +75,48 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /**
+     * Adds pinnedAt (with index) to entries and creates the templates table for reusable outlines.
+     */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `pinnedAt` INTEGER")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_entries_pinnedAt` ON `entries` (`pinnedAt`)")
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `templates` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `uuid` TEXT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `body` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    `sortOrder` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_templates_uuid` ON `templates` (`uuid`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_templates_sortOrder_id` ON `templates` (`sortOrder`, `id`)")
+        }
+    }
+
+    /**
+     * Adds hidden flag (with index) to entries so private vault entries stay filtered out in SQL.
+     */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `entries` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_entries_hidden` ON `entries` (`hidden`)")
+        }
+    }
+
+    val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+    )
 
     private fun backfillUuids(db: SupportSQLiteDatabase, tableName: String) {
         val ids = mutableListOf<Long>()

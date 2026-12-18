@@ -20,6 +20,8 @@ import java.util.UUID
         Index(value = ["mood"]),
         Index(value = ["entryDate", "mood"]),
         Index(value = ["entryDate", "createdAt", "id"]),
+        Index(value = ["pinnedAt"]),
+        Index(value = ["hidden"]),
     ],
 )
 data class EntryEntity(
@@ -34,6 +36,11 @@ data class EntryEntity(
     val createdAt: Long,
     /** UTC epoch milliseconds. */
     val updatedAt: Long,
+    /** UTC epoch milliseconds when pinned, or null when not pinned. */
+    val pinnedAt: Long? = null,
+    /** True when the entry is stored inside the private vault. */
+    @ColumnInfo(defaultValue = "0")
+    val hidden: Boolean = false,
 )
 
 @Entity(
@@ -169,4 +176,23 @@ data class EntryWithTags(
         ),
     )
     val tags: List<TagEntity>,
+)
+
+@Entity(
+    tableName = "templates",
+    indices = [
+        Index(value = ["uuid"], unique = true),
+        Index(value = ["sortOrder", "id"]),
+    ],
+)
+data class TemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val uuid: String = UUID.randomUUID().toString(),
+    val name: String,
+    val body: String,
+    /** UTC epoch milliseconds. */
+    val createdAt: Long,
+    /** UTC epoch milliseconds. */
+    val updatedAt: Long,
+    val sortOrder: Int = 0,
 )

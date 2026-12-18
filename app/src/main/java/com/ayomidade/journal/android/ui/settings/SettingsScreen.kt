@@ -1,6 +1,7 @@
 package com.ayomidade.journal.android.ui.settings
 
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,14 +26,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,6 +73,7 @@ import com.ayomidade.journal.android.model.WeekStart
 import com.ayomidade.journal.android.security.BiometricAvailability
 import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
 import com.ayomidade.journal.android.ui.components.VeloraWordmark
+import com.ayomidade.journal.android.ui.reminders.formatReminderTime
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,6 +100,18 @@ fun SettingsScreen(
     onSelectWeekStart: (WeekStart) -> Unit,
     onOpenTags: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenInsights: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
+    onOpenTemplates: () -> Unit = {},
+    onToggleShowPromptOfTheDay: (Boolean) -> Unit = {},
+    onToggleShowOnThisDay: (Boolean) -> Unit = {},
+    onToggleShowStreaks: (Boolean) -> Unit = {},
+    isVaultConfigured: Boolean = false,
+    hasPendingHiddenEntries: Boolean = false,
+    onOpenVault: () -> Unit = {},
+    onOpenExport: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
 ) {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val biometricEnabledControl = biometricAvailability == BiometricAvailability.AVAILABLE
@@ -118,7 +141,7 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item {
+            item(key = "settings_header") {
                 Text(
                     text = stringResource(R.string.settings_title),
                     style = MaterialTheme.typography.headlineMedium,
@@ -127,7 +150,7 @@ fun SettingsScreen(
                 )
             }
 
-            item {
+            item(key = "settings_privacy") {
                 SettingsSection(title = stringResource(R.string.settings_section_privacy)) {
                     SettingsSwitchRow(
                         icon = Icons.Outlined.Fingerprint,
@@ -145,6 +168,19 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_change_pin_subtitle),
                         onClick = onChangePin,
                         testTag = "settings_change_pin_row",
+                    )
+                    SettingsDivider()
+                    val vaultSubtitle = when {
+                        isVaultConfigured -> stringResource(R.string.settings_vault_subtitle_set)
+                        hasPendingHiddenEntries -> stringResource(R.string.settings_vault_subtitle_pending)
+                        else -> stringResource(R.string.settings_vault_subtitle_not_set)
+                    }
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Shield,
+                        title = stringResource(R.string.settings_vault_title),
+                        subtitle = vaultSubtitle,
+                        onClick = onOpenVault,
+                        testTag = "settings_vault_row",
                     )
                     SettingsDivider()
                     SettingsSwitchRow(
@@ -173,7 +209,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            item(key = "settings_appearance") {
                 SettingsSection(title = stringResource(R.string.settings_section_appearance)) {
                     ThemePickerRow(
                         selected = settings.themeMode,
@@ -198,8 +234,46 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            item(key = "settings_journal") {
+                val context = LocalContext.current
+                val is24Hour = DateFormat.is24HourFormat(context)
+                val remindersSubtitle = when {
+                    settings.writingReminderEnabled && settings.backupReminderEnabled -> stringResource(
+                        R.string.settings_reminders_subtitle_time_and_backup,
+                        formatReminderTime(settings.writingReminderHour, settings.writingReminderMinute, is24Hour),
+                    )
+                    settings.writingReminderEnabled -> stringResource(
+                        R.string.settings_reminders_subtitle_time,
+                        formatReminderTime(settings.writingReminderHour, settings.writingReminderMinute, is24Hour),
+                    )
+                    settings.backupReminderEnabled -> stringResource(R.string.settings_reminders_subtitle_backup_only)
+                    else -> stringResource(R.string.settings_reminders_subtitle_off)
+                }
                 SettingsSection(title = stringResource(R.string.settings_section_journal)) {
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Insights,
+                        title = stringResource(R.string.settings_insights_title),
+                        subtitle = stringResource(R.string.settings_insights_subtitle),
+                        onClick = onOpenInsights,
+                        testTag = "settings_insights_row",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Notifications,
+                        title = stringResource(R.string.settings_reminders_title),
+                        subtitle = remindersSubtitle,
+                        onClick = onOpenReminders,
+                        testTag = "settings_reminders_row",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Description,
+                        title = stringResource(R.string.settings_templates_title),
+                        subtitle = stringResource(R.string.settings_templates_subtitle),
+                        onClick = onOpenTemplates,
+                        testTag = "settings_templates_row",
+                    )
+                    SettingsDivider()
                     WeekStartPickerRow(
                         selected = settings.weekStart,
                         onSelect = onSelectWeekStart,
@@ -212,10 +286,40 @@ fun SettingsScreen(
                         onClick = onOpenTags,
                         testTag = "settings_tags_row",
                     )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.AutoAwesome,
+                        title = stringResource(R.string.settings_show_prompt_title),
+                        subtitle = stringResource(R.string.settings_show_prompt_subtitle),
+                        checked = settings.showPromptOfTheDay,
+                        enabled = true,
+                        onCheckedChange = onToggleShowPromptOfTheDay,
+                        testTag = "settings_show_prompt_switch",
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.History,
+                        title = stringResource(R.string.settings_show_on_this_day_title),
+                        subtitle = stringResource(R.string.settings_show_on_this_day_subtitle),
+                        checked = settings.showOnThisDay,
+                        enabled = true,
+                        onCheckedChange = onToggleShowOnThisDay,
+                        testTag = "settings_show_on_this_day_switch",
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.LocalFireDepartment,
+                        title = stringResource(R.string.settings_show_streaks_title),
+                        subtitle = stringResource(R.string.settings_show_streaks_subtitle),
+                        checked = settings.showStreaks,
+                        enabled = true,
+                        onCheckedChange = onToggleShowStreaks,
+                        testTag = "settings_show_streaks_switch",
+                    )
                 }
             }
 
-            item {
+            item(key = "settings_backup") {
                 SettingsBackupSection(
                     settings = settings,
                     currentEntryCount = currentEntryCount,
@@ -224,10 +328,11 @@ fun SettingsScreen(
                     onRestoreFromBackup = onRestoreFromBackup,
                     onUndoRestore = onUndoRestore,
                     onDeleteSafetySnapshot = onDeleteSafetySnapshot,
+                    onOpenExport = onOpenExport,
                 )
             }
 
-            item {
+            item(key = "settings_storage") {
                 SettingsStorageSection(
                     attachmentCount = attachmentCount,
                     usedBytes = usedMediaBytes,
@@ -235,7 +340,7 @@ fun SettingsScreen(
                 )
             }
 
-            item {
+            item(key = "settings_about") {
                 SettingsSection(title = stringResource(R.string.settings_section_about)) {
                     Row(
                         modifier = Modifier
@@ -269,36 +374,24 @@ fun SettingsScreen(
                         }
                     }
                     SettingsDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CloudOff,
-                            contentDescription = null,
-                            tint = LocalBrandAccents.current.accentText,
-                            modifier = Modifier.padding(top = 2.dp).size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_about_offline_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.settings_about_offline_subtitle,
-                                    BuildConfig.VERSION_NAME,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Info,
+                        title = stringResource(R.string.settings_about_row_title),
+                        subtitle = stringResource(
+                            R.string.settings_about_row_subtitle,
+                            BuildConfig.VERSION_NAME,
+                        ),
+                        onClick = onOpenAbout,
+                        testTag = "settings_about_row",
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Gavel,
+                        title = stringResource(R.string.settings_licenses_row_title),
+                        subtitle = stringResource(R.string.settings_licenses_row_subtitle),
+                        onClick = onOpenLicenses,
+                        testTag = "settings_licenses_row",
+                    )
                 }
             }
         }

@@ -58,6 +58,7 @@ import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.security.AppLockManager
 import com.ayomidade.journal.android.ui.media.MicPermissionDeniedDialog
 import com.ayomidade.journal.android.ui.media.MicPermissionRationaleDialog
+import com.ayomidade.journal.android.ui.security.securePopupProperties
 import com.ayomidade.journal.android.ui.media.PhotoAttachmentGrid
 import com.ayomidade.journal.android.ui.media.VoiceNotePlayerRow
 import com.ayomidade.journal.android.ui.media.VoiceRecorderSheet
@@ -312,6 +313,7 @@ internal fun EditorAttachmentSection(
                 DropdownMenu(
                     expanded = showAddMenu,
                     onDismissRequest = { showAddMenu = false },
+                    properties = securePopupProperties(),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.media_add_photo_library)) },

@@ -6,17 +6,26 @@ import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalDatabase
 import com.ayomidade.journal.android.data.local.JournalRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
+import com.ayomidade.journal.android.data.local.TemplateRepository
+import com.ayomidade.journal.android.export.ExportManager
+import com.ayomidade.journal.android.insights.InsightsRepository
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaKeyManager
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.reminders.ReminderScheduler
 import com.ayomidade.journal.android.security.AppLockManager
 import com.ayomidade.journal.android.security.DatabaseKeyManager
 import com.ayomidade.journal.android.security.PinHasher
 import com.ayomidade.journal.android.security.PinVault
+import com.ayomidade.journal.android.security.PrivateVaultManager
+import com.ayomidade.journal.android.security.VaultState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Manual dependency container wired once at application startup.
@@ -48,6 +57,15 @@ class AppContainer(context: Context) {
         )
     }
 
+    private val privateVaultManagerLazy = lazy {
+        PrivateVaultManager(
+            context = appContext,
+            pinVault = PrivateVaultManager.createDefaultPinVault(appContext),
+            pinHasher = pinHasher,
+        )
+    }
+    val privateVaultManager: PrivateVaultManager get() = privateVaultManagerLazy.value
+
     private val databaseKeyManager: DatabaseKeyManager by lazy {
         DatabaseKeyManager(appContext)
     }
@@ -77,11 +95,26 @@ class AppContainer(context: Context) {
         )
     }
 
+    val reminderScheduler: ReminderScheduler by lazy {
+        ReminderScheduler(appContext)
+    }
+
+    val templateRepository: TemplateRepository by lazy {
+        TemplateRepository(database = database)
+    }
+
+    val insightsRepository: InsightsRepository by lazy {
+        InsightsRepository(database = database)
+    }
+
     val journalRepository: JournalRepository by lazy {
         JournalRepository(
             database = database,
             onAttachmentsPurged = { uuids ->
                 attachmentRepository.purgeFiles(uuids)
+            },
+            onEntriesChanged = {
+                syncReminderMetadata()
             },
         )
     }
@@ -94,9 +127,49 @@ class AppContainer(context: Context) {
             mediaStore = mediaStore,
             attachmentRepository = attachmentRepository,
             mediaBitmapCache = mediaBitmapCache,
+            onAfterRestore = {
+                syncReminderMetadata()
+                val updatedSettings = settingsRepository.settings.first()
+                reminderScheduler.rescheduleAll(updatedSettings)
+                if (privateVaultManagerLazy.isInitialized()) {
+                    privateVaultManager.refreshState(journalRepository.countHiddenEntries() > 0)
+                }
+            },
         )
     }
     val backupManager: BackupManager get() = backupManagerLazy.value
+
+    val exportManager: ExportManager by lazy {
+        ExportManager(
+            context = appContext,
+            database = database,
+            mediaStore = mediaStore,
+            isVaultUnlocked = {
+                privateVaultManagerLazy.isInitialized() &&
+                    privateVaultManager.state.value is VaultState.Unlocked
+            },
+        )
+    }
+
+    /**
+     * Syncs only today's written flag and total entry count into DataStore so background reminder
+     * alarms never need to unlock SQLCipher.
+     */
+    suspend fun syncReminderMetadata() {
+        val today = CalendarDate.today()
+        val wroteToday = journalRepository.countEntriesForDate(today) > 0
+        val total = journalRepository.countEntries()
+        settingsRepository.updateReminderSnapshot(
+            writtenTodayDateIso = if (wroteToday) today.toIsoString() else null,
+            cachedEntryCount = total,
+        )
+    }
+
+    fun onUserInteraction() {
+        if (privateVaultManagerLazy.isInitialized()) {
+            privateVaultManager.recordInteraction()
+        }
+    }
 
     fun onAppBackgrounded(keepUnlockedForSystemFlow: Boolean) {
         if (mediaBitmapCacheLazy.isInitialized()) {
@@ -105,8 +178,13 @@ class AppContainer(context: Context) {
         if (voiceNotePlayerLazy.isInitialized()) {
             voiceNotePlayer.stop()
         }
-        if (!keepUnlockedForSystemFlow && mediaKeyManagerLazy.isInitialized()) {
-            mediaKeyManager.clearCachedKey()
+        if (!keepUnlockedForSystemFlow) {
+            if (mediaKeyManagerLazy.isInitialized()) {
+                mediaKeyManager.clearCachedKey()
+            }
+            if (privateVaultManagerLazy.isInitialized()) {
+                privateVaultManager.lock()
+            }
         }
     }
 
@@ -120,8 +198,15 @@ class AppContainer(context: Context) {
         if (mediaKeyManagerLazy.isInitialized()) {
             mediaKeyManager.clearCachedKey()
         }
+        if (privateVaultManagerLazy.isInitialized()) {
+            privateVaultManager.lock()
+        }
         if (mediaStoreLazy.isInitialized()) {
-            mediaStore.clearStaging()
+            val store = mediaStore
+            applicationScope.launch {
+                store.clearStaging()
+                store.clearExportTemp()
+            }
         }
     }
 }

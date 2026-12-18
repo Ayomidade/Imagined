@@ -145,5 +145,3 @@ val VeloraTypography = Typography(
         letterSpacing = 0.4.sp,
     ),
 )
-
-val AyomidadeTypography: Typography = VeloraTypography

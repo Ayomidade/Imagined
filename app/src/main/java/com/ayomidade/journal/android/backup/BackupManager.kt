@@ -13,6 +13,7 @@ import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.ThemeMode
+import com.ayomidade.journal.android.model.WeekStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -46,12 +47,14 @@ class BackupManager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val todayProvider: () -> CalendarDate = CalendarDate::today,
+    private val onAfterRestore: suspend () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val entryDao = database.entryDao()
     private val draftDao = database.draftDao()
     private val attachmentDao = database.attachmentDao()
-    private val applier = BackupDatabaseApplier(entryDao, draftDao, attachmentDao)
+    private val templateDao = database.templateDao()
+    private val applier = BackupDatabaseApplier(entryDao, draftDao, attachmentDao, templateDao)
 
     fun suggestedFileName(): String = suggestedBackupFileName(todayProvider())
 
@@ -71,7 +74,7 @@ class BackupManager(
     suspend fun estimateExport(): BackupEstimate = withContext(ioDispatcher) {
         val (entryCount, attCount, attBytes) = database.withTransaction {
             Triple(
-                entryDao.countEntries(),
+                entryDao.countAllEntries(),
                 attachmentDao.countActiveForEntries(),
                 attachmentDao.totalActiveEntryAttachmentBytes(),
             )
@@ -213,6 +216,7 @@ class BackupManager(
         parsed: ParsedBackup,
         mode: RestoreMode,
         applyTheme: Boolean = (mode == RestoreMode.REPLACE),
+        applySettings: Boolean = applyTheme,
         recordAsLastBackup: Boolean = (mode == RestoreMode.REPLACE),
         onProgress: (BackupProgress) -> Unit = {},
         onBeforeCommitForTest: (suspend () -> Unit)? = null,
@@ -234,7 +238,7 @@ class BackupManager(
             onProgress(BackupProgress(BackupStage.SAVING_SNAPSHOT, isCancellable = false))
             val (currentManifest, currentData) = snapshotJournal()
             snapshotAt = clockMillis()
-            snapshotEntryCount = currentManifest.entryCount
+            snapshotEntryCount = currentData.entries.count { !it.hidden }
             safetySnapshotStore.saveStaged(currentManifest, currentData)
             stagedSnapshot = true
         }
@@ -295,13 +299,15 @@ class BackupManager(
         mediaBitmapCache?.clear()
         attachmentRepository?.runOrphanCleanup()
 
-        if (applyTheme && parsed.data.theme != null) {
-            settingsRepository.setThemeMode(ThemeMode.fromStorage(parsed.data.theme.themeMode))
-            settingsRepository.setDynamicColor(parsed.data.theme.dynamicColor)
-        }
+        applyRestoredDataPreferences(
+            data = parsed.data,
+            applyTheme = applyTheme,
+            applySettings = applySettings,
+        )
         if (recordAsLastBackup) {
-            settingsRepository.recordBackup(parsed.manifest.createdAt, result.totalEntries)
+            settingsRepository.recordBackup(parsed.manifest.createdAt, entryDao.countEntries())
         }
+        onAfterRestore()
         result
     }
 
@@ -340,12 +346,14 @@ class BackupManager(
         mediaBitmapCache?.clear()
         attachmentRepository?.runOrphanCleanup()
 
-        snapshot.data.theme?.let { theme ->
-            settingsRepository.setThemeMode(ThemeMode.fromStorage(theme.themeMode))
-            settingsRepository.setDynamicColor(theme.dynamicColor)
-        }
+        applyRestoredDataPreferences(
+            data = snapshot.data,
+            applyTheme = true,
+            applySettings = true,
+        )
         safetySnapshotStore.delete()
         settingsRepository.clearSafetySnapshot()
+        onAfterRestore()
         result
     }
 
@@ -436,7 +444,8 @@ class BackupManager(
                 checkCancelled = { ctx.ensureActive() },
             )
 
-            settingsRepository.recordBackup(manifest.createdAt, manifest.entryCount)
+            val visibleCount = data.entries.count { !it.hidden }
+            settingsRepository.recordBackup(manifest.createdAt, visibleCount)
             return ExportResult(
                 entryCount = manifest.entryCount,
                 tagCount = manifest.tagCount,
@@ -551,11 +560,35 @@ class BackupManager(
             actual.entryCount != expected.entryCount ||
             actual.tagCount != expected.tagCount ||
             actual.attachmentCount != expected.attachmentCount ||
+            actual.templateCount != expected.templateCount ||
             actual.totalAttachmentBytes != expected.totalAttachmentBytes ||
             actual.createdAt != expected.createdAt
         ) {
             throw BackupException.CorruptFile()
         }
+    }
+
+    private suspend fun applyRestoredDataPreferences(
+        data: BackupData,
+        applyTheme: Boolean,
+        applySettings: Boolean,
+    ) {
+        val theme = if (applyTheme) data.theme else null
+        val restored = if (applySettings) data.settings else null
+        if (theme == null && restored == null) return
+        settingsRepository.applyRestoredPreferences(
+            themeMode = theme?.let { ThemeMode.fromStorage(it.themeMode) },
+            dynamicColor = theme?.dynamicColor,
+            weekStart = restored?.weekStart?.let { WeekStart.fromStorage(it) },
+            showPromptOfTheDay = restored?.showPromptOfTheDay,
+            showOnThisDay = restored?.showOnThisDay,
+            showStreaks = restored?.showStreaks,
+            writingReminderEnabled = restored?.writingReminderEnabled,
+            writingReminderHour = restored?.writingReminderHour,
+            writingReminderMinute = restored?.writingReminderMinute,
+            writingReminderDays = restored?.writingReminderDays?.toSet(),
+            backupReminderEnabled = restored?.backupReminderEnabled,
+        )
     }
 
     private suspend fun snapshotJournal(): Pair<BackupManifest, BackupData> {
@@ -566,6 +599,7 @@ class BackupManager(
                 tags = entryDao.getAllTagsOnce(),
                 crossRefs = entryDao.getAllCrossRefsOnce(),
                 attachments = attachmentDao.getAllActiveForEntriesOnce(),
+                templates = templateDao.getAllOnce(),
             )
         }
         val entryUuidById = HashMap<Long, String>(snapshot.entries.size * 2)
@@ -579,6 +613,8 @@ class BackupManager(
                 entryDate = e.entryDate,
                 createdAt = e.createdAt,
                 updatedAt = e.updatedAt,
+                pinnedAt = if (e.hidden) null else e.pinnedAt,
+                hidden = e.hidden,
             )
         }
         val tagUuidById = HashMap<Long, String>(snapshot.tags.size * 2)
@@ -607,6 +643,16 @@ class BackupManager(
                 createdAt = att.createdAt,
             )
         }
+        val backupTemplates = snapshot.templates.map { t ->
+            BackupTemplate(
+                uuid = t.uuid,
+                name = t.name,
+                body = t.body,
+                createdAt = t.createdAt,
+                updatedAt = t.updatedAt,
+                sortOrder = t.sortOrder,
+            )
+        }
         val totalAttBytes = backupAttachments.sumOf { it.byteSize }
         val now = clockMillis()
         val manifest = BackupManifest(
@@ -619,8 +665,10 @@ class BackupManager(
             attachmentCount = backupAttachments.size,
             totalAttachmentBytes = totalAttBytes,
             attachments = backupAttachments,
+            templateCount = backupTemplates.size,
         )
-        // Intentionally excludes PIN hash, salt, lockout, Keystore keys, DB key, media key, and security settings.
+        // Intentionally excludes main and vault PIN hashes, salts, lockouts, Keystore keys,
+        // DB/media keys, security settings, notification permission state, and local cache fields.
         val data = BackupData(
             entries = backupEntries,
             tags = backupTags,
@@ -628,6 +676,18 @@ class BackupManager(
             theme = BackupTheme(
                 themeMode = settings.themeMode.storageValue,
                 dynamicColor = settings.dynamicColor,
+            ),
+            templates = backupTemplates,
+            settings = BackupSettings(
+                weekStart = settings.weekStart.storageValue,
+                showPromptOfTheDay = settings.showPromptOfTheDay,
+                showOnThisDay = settings.showOnThisDay,
+                showStreaks = settings.showStreaks,
+                writingReminderEnabled = settings.writingReminderEnabled,
+                writingReminderHour = settings.writingReminderHour,
+                writingReminderMinute = settings.writingReminderMinute,
+                writingReminderDays = settings.writingReminderDays.sorted(),
+                backupReminderEnabled = settings.backupReminderEnabled,
             ),
         )
         return manifest to data
@@ -638,6 +698,7 @@ class BackupManager(
         val tags: List<com.ayomidade.journal.android.data.local.TagEntity>,
         val crossRefs: List<com.ayomidade.journal.android.data.local.EntryTagCrossRef>,
         val attachments: List<com.ayomidade.journal.android.data.local.AttachmentEntity>,
+        val templates: List<com.ayomidade.journal.android.data.local.TemplateEntity>,
     )
 
     private fun openTruncatedOutputStream(uri: Uri): OutputStream {

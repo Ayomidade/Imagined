@@ -1,7 +1,10 @@
 package com.ayomidade.journal.android
 
+import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,26 +19,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.UserSettings
+import com.ayomidade.journal.android.reminders.ReminderContract
 import com.ayomidade.journal.android.security.BiometricHelper
 import com.ayomidade.journal.android.security.LockGateState
-import com.ayomidade.journal.android.ui.navigation.AyomidadeApp
+import com.ayomidade.journal.android.ui.navigation.VeloraApp
 import com.ayomidade.journal.android.ui.theme.shouldUseDarkTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : FragmentActivity() {
 
     private val container: AppContainer
-        get() = (application as AyomidadeApplication).container
+        get() = (application as VeloraApplication).container
+
+    private val pendingDestination = MutableStateFlow<String?>(null)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        // Block screenshots and recents previews by default until settings are read.
+        // Block screenshots by default until settings load, and always hide task snapshots in recents on API 33+.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
 
         splashScreen.setKeepOnScreenCondition {
             container.appLockManager.gateState.value is LockGateState.Loading
@@ -46,13 +59,19 @@ class MainActivity : FragmentActivity() {
                 container.appLockManager.initialize()
             }
         }
-        // Remove stale share-cache and temporary media files without opening the database.
-        // Skip deleting camera/audio temp files on state restoration so an active camera capture completes.
-        java.io.File(cacheDir, "backup_share").takeIf { it.isDirectory }
-            ?.listFiles()
-            ?.forEach { it.delete() }
-        if (savedInstanceState == null) {
-            MediaStore.cleanupStaleTempFilesStatic(this)
+
+        val isFreshLaunch = savedInstanceState == null
+        if (isFreshLaunch) {
+            captureReminderDestination(intent)
+        }
+        val appContext = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            File(appContext.cacheDir, "backup_share").takeIf { it.isDirectory }
+                ?.listFiles()
+                ?.forEach { it.delete() }
+            if (isFreshLaunch) {
+                MediaStore.cleanupStaleTempFilesStatic(appContext)
+            }
         }
 
         lifecycleScope.launch {
@@ -86,12 +105,36 @@ class MainActivity : FragmentActivity() {
                 onDispose { }
             }
 
-            AyomidadeApp(
+            val reminderDestination by pendingDestination.collectAsStateWithLifecycle()
+
+            VeloraApp(
                 container = container,
                 windowSizeClass = windowSizeClass,
                 onRequestBiometricUnlock = ::promptBiometricUnlock,
                 onRequestBiometricEnable = ::promptBiometricEnable,
+                onRequestBiometricExport = ::promptBiometricExport,
+                pendingDestination = reminderDestination,
+                onConsumePendingDestination = { pendingDestination.value = null },
             )
+        }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        container.onUserInteraction()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureReminderDestination(intent)
+    }
+
+    private fun captureReminderDestination(intent: Intent?) {
+        val dest = intent?.getStringExtra(ReminderContract.EXTRA_DESTINATION) ?: return
+        intent.removeExtra(ReminderContract.EXTRA_DESTINATION)
+        if (dest in ALLOWED_DESTINATIONS) {
+            pendingDestination.value = dest
         }
     }
 
@@ -143,6 +186,25 @@ class MainActivity : FragmentActivity() {
             onStarted = { container.appLockManager.isBiometricPromptActive = true },
             onFinished = { container.appLockManager.isBiometricPromptActive = false },
             onSuccess = onVerified,
+        )
+    }
+
+    private fun promptBiometricExport(onVerified: () -> Unit) {
+        BiometricHelper.authenticate(
+            activity = this,
+            title = getString(R.string.export_reauth_biometric_title),
+            subtitle = getString(R.string.export_reauth_biometric_subtitle),
+            negativeButtonText = getString(R.string.lock_biometric_negative),
+            onStarted = { container.appLockManager.isBiometricPromptActive = true },
+            onFinished = { container.appLockManager.isBiometricPromptActive = false },
+            onSuccess = onVerified,
+        )
+    }
+
+    companion object {
+        private val ALLOWED_DESTINATIONS = setOf(
+            ReminderContract.DESTINATION_NEW_ENTRY,
+            ReminderContract.DESTINATION_SETTINGS,
         )
     }
 }

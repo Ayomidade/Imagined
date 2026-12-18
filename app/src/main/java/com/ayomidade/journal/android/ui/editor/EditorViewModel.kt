@@ -9,12 +9,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.data.local.AttachmentRepository
 import com.ayomidade.journal.android.data.local.JournalRepository
+import com.ayomidade.journal.android.data.local.TemplateRepository
 import com.ayomidade.journal.android.media.MediaException
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.Draft
+import com.ayomidade.journal.android.model.JournalTemplate
 import com.ayomidade.journal.android.model.Mood
+import com.ayomidade.journal.android.prompts.WritingPrompts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,6 +54,9 @@ data class EditorUiState(
     val isCommitting: Boolean = false,
     val attachments: List<Attachment> = emptyList(),
     val isProcessingMedia: Boolean = false,
+    val isPinned: Boolean = false,
+    val isHidden: Boolean = false,
+    val templates: List<JournalTemplate> = emptyList(),
 ) {
     val isEditing: Boolean get() = entryId != null
     val hasUnsavedDraftAttachments: Boolean get() = attachments.any { it.draftKey != null }
@@ -67,16 +73,22 @@ private data class EditorSnapshot(
 class EditorViewModel(
     private val entryId: Long?,
     private val initialDate: CalendarDate? = null,
+    private val initialPrompt: String? = null,
     private val repository: JournalRepository,
     private val attachmentRepository: AttachmentRepository,
     private val mediaStore: MediaStore,
     private val applicationScope: CoroutineScope,
+    private val templateRepository: TemplateRepository? = null,
+    private val isVaultEntry: Boolean = false,
 ) : ViewModel() {
+
+    private val isVaultNew: Boolean = isVaultEntry && entryId == null
 
     private val _uiState = MutableStateFlow(
         EditorUiState(
             entryId = entryId,
             entryDate = initialDate ?: CalendarDate.today(),
+            isHidden = isVaultEntry,
         ),
     )
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
@@ -95,14 +107,35 @@ class EditorViewModel(
             }
         }
         viewModelScope.launch {
-            attachmentRepository.observeActiveForEditor(entryId).collect { list ->
+            attachmentRepository.observeActiveForEditor(entryId, isVaultNew = isVaultNew).collect { list ->
                 _uiState.update { it.copy(attachments = list) }
+            }
+        }
+        if (templateRepository != null) {
+            viewModelScope.launch {
+                templateRepository.observeTemplates().collect { list ->
+                    _uiState.update { it.copy(templates = list) }
+                }
+            }
+        }
+        if (entryId != null) {
+            viewModelScope.launch {
+                repository.observeEntry(entryId).collect { entry ->
+                    _uiState.update {
+                        it.copy(
+                            isPinned = entry?.isPinned == true,
+                            isHidden = entry?.hidden ?: it.isHidden,
+                        )
+                    }
+                }
             }
         }
         viewModelScope.launch {
             val existing = entryId?.let { repository.getEntry(it) }
-            val draft = repository.getDraft(entryId)
-            val draftAttachmentCount = attachmentRepository.observeActiveCountForDraft(Draft.keyFor(entryId)).first()
+            val draft = repository.getDraft(entryId, isVaultNew = isVaultNew)
+            val draftAttachmentCount = attachmentRepository
+                .observeActiveCountForDraft(Draft.keyFor(entryId, isVault = isVaultNew))
+                .first()
             val defaultDate = initialDate ?: CalendarDate.today()
 
             val base = if (existing != null) {
@@ -122,10 +155,9 @@ class EditorViewModel(
                     tags = emptyList(),
                 )
             }
-            baseline = base
-
             val useDraft = draft != null && (existing != null || draft.hasMeaningfulContent || draftAttachmentCount > 0)
             if (useDraft && draft != null) {
+                baseline = base
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -134,18 +166,28 @@ class EditorViewModel(
                         mood = draft.mood,
                         entryDate = draft.entryDate,
                         tags = draft.tags,
+                        isPinned = existing?.isPinned == true,
+                        isHidden = existing?.hidden ?: isVaultEntry,
                         saveStatus = SaveStatus.DRAFT_RESTORED,
                     )
                 }
             } else {
+                val prefilledBody = if (entryId == null && !initialPrompt.isNullOrBlank()) {
+                    WritingPrompts.insertPrompt("", initialPrompt)
+                } else {
+                    base.body
+                }
+                baseline = base.copy(body = prefilledBody)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         title = base.title,
-                        body = base.body,
+                        body = prefilledBody,
                         mood = base.mood,
                         entryDate = base.entryDate,
                         tags = base.tags,
+                        isPinned = existing?.isPinned == true,
+                        isHidden = existing?.hidden ?: isVaultEntry,
                         saveStatus = SaveStatus.IDLE,
                     )
                 }
@@ -160,6 +202,20 @@ class EditorViewModel(
 
     fun onBodyChange(value: String) {
         _uiState.update { it.copy(body = value) }
+        scheduleAutosave()
+    }
+
+    fun insertPrompt(promptText: String) {
+        _uiState.update { state ->
+            state.copy(body = WritingPrompts.insertPrompt(state.body, promptText))
+        }
+        scheduleAutosave()
+    }
+
+    fun insertTemplate(templateBody: String) {
+        _uiState.update { state ->
+            state.copy(body = WritingPrompts.insertTemplate(state.body, templateBody))
+        }
         scheduleAutosave()
     }
 
@@ -222,6 +278,7 @@ class EditorViewModel(
                     mood = current.mood,
                     entryDate = current.entryDate,
                     tags = mergedTags,
+                    hidden = isVaultEntry,
                 )
             } else {
                 repository.updateEntry(
@@ -249,7 +306,7 @@ class EditorViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isProcessingMedia = true) }
             try {
-                val result = attachmentRepository.addPhotosFromUris(entryId, uris)
+                val result = attachmentRepository.addPhotosFromUris(entryId, uris, isVaultNew = isVaultNew)
                 if (result.addedCount > 0) {
                     persistDraftImmediately()
                 }
@@ -277,7 +334,7 @@ class EditorViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isProcessingMedia = true) }
             try {
-                attachmentRepository.addPhotoFromCameraFile(entryId, tempFile)
+                attachmentRepository.addPhotoFromCameraFile(entryId, tempFile, isVaultNew = isVaultNew)
                 persistDraftImmediately()
             } catch (e: MediaException) {
                 _messages.tryEmit(mapMediaError(e))
@@ -304,7 +361,7 @@ class EditorViewModel(
         applicationScope.launch {
             _uiState.update { it.copy(isProcessingMedia = true) }
             try {
-                attachmentRepository.addVoiceNoteFromTempFile(entryId, tempFile, durationMs)
+                attachmentRepository.addVoiceNoteFromTempFile(entryId, tempFile, durationMs, isVaultNew = isVaultNew)
                 persistDraftImmediately()
                 when {
                     reachedLimit -> _messages.tryEmit(R.string.media_recorder_saved_limit)
@@ -330,6 +387,7 @@ class EditorViewModel(
             mood = snapshot.mood,
             entryDate = snapshot.entryDate,
             tags = snapshot.tags,
+            isVaultNew = isVaultNew,
         )
         _uiState.update { it.copy(saveStatus = SaveStatus.SAVED) }
     }
@@ -370,12 +428,13 @@ class EditorViewModel(
                     mood = snapshot.mood,
                     entryDate = snapshot.entryDate,
                     tags = snapshot.tags,
+                    isVaultNew = isVaultNew,
                 )
             }
             true
         } else if (!hasDraftAttachments && (!isDirty || (state.entryId == null && !hasContent))) {
             applicationScope.launch {
-                repository.deleteDraft(state.entryId)
+                repository.deleteDraft(state.entryId, isVaultNew = isVaultNew)
             }
             false
         } else {
@@ -400,7 +459,7 @@ class EditorViewModel(
         if (!isDirty) {
             _uiState.update { it.copy(saveStatus = SaveStatus.IDLE) }
             autosaveJob = viewModelScope.launch {
-                repository.deleteDraft(state.entryId)
+                repository.deleteDraft(state.entryId, isVaultNew = isVaultNew)
             }
             return
         }
@@ -424,10 +483,11 @@ class EditorViewModel(
                     mood = latestSnap.mood,
                     entryDate = latestSnap.entryDate,
                     tags = latestSnap.tags,
+                    isVaultNew = isVaultNew,
                 )
                 _uiState.update { it.copy(saveStatus = SaveStatus.SAVED) }
             } else if (!latestDraftAttachments) {
-                repository.deleteDraft(latest.entryId)
+                repository.deleteDraft(latest.entryId, isVaultNew = isVaultNew)
                 _uiState.update { it.copy(saveStatus = SaveStatus.IDLE) }
             }
         }
@@ -457,9 +517,22 @@ class EditorViewModel(
             attachmentRepository: AttachmentRepository,
             mediaStore: MediaStore,
             applicationScope: CoroutineScope,
+            initialPrompt: String? = null,
+            templateRepository: TemplateRepository? = null,
+            isVaultEntry: Boolean = false,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                EditorViewModel(entryId, initialDate, repository, attachmentRepository, mediaStore, applicationScope)
+                EditorViewModel(
+                    entryId = entryId,
+                    initialDate = initialDate,
+                    initialPrompt = initialPrompt,
+                    repository = repository,
+                    attachmentRepository = attachmentRepository,
+                    mediaStore = mediaStore,
+                    applicationScope = applicationScope,
+                    templateRepository = templateRepository,
+                    isVaultEntry = isVaultEntry,
+                )
             }
         }
     }

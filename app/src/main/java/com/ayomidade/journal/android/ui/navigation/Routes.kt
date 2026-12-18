@@ -15,16 +15,42 @@ data object SearchRoute
 data object TagsRoute
 
 @Serializable
-data class DetailRoute(val entryId: Long)
+data class DetailRoute(
+    val entryId: Long,
+    val fromVault: Boolean = false,
+)
 
 @Serializable
 data class EditorRoute(
     val entryId: Long? = null,
     val initialDateIso: String? = null,
+    val initialPrompt: String? = null,
+    val isVaultEntry: Boolean = false,
 )
+
+@Serializable
+data object InsightsRoute
+
+@Serializable
+data object TemplatesRoute
+
+@Serializable
+data object RemindersRoute
 
 @Serializable
 data object SettingsRoute
 
 @Serializable
 data object ChangePinRoute
+
+@Serializable
+data object VaultRoute
+
+@Serializable
+data class ExportRoute(val singleEntryId: Long? = null)
+
+@Serializable
+data object AboutRoute
+
+@Serializable
+data object LicensesRoute

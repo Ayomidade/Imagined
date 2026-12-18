@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_entry"
+        android:shortcutId="new_entry"
+        android:shortcutLongLabel="@string/shortcut_new_entry_long"
+        android:shortcutShortLabel="@string/shortcut_new_entry_short">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.ayomidade.journal.android.MainActivity"
+            android:targetPackage="com.ayomidade.journal.android.debug">
+            <extra
+                android:name="com.ayomidade.journal.android.extra.REMINDER_DESTINATION"
+                android:value="new_entry" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -395,6 +395,15 @@ class MediaStore(
         return File(audioTempDir, "${UUID.randomUUID()}.m4a")
     }
 
+    fun getExportTempDir(): File = File(cacheRoot, DIR_EXPORT_TEMP).apply { mkdirs() }
+
+    fun clearExportTemp() {
+        val dir = File(cacheRoot, DIR_EXPORT_TEMP)
+        if (dir.isDirectory) {
+            deleteDirectoryContents(dir, overwrite = true)
+        }
+    }
+
     fun overwriteAndDelete(file: File) {
         EncryptedMediaFile.overwriteAndDelete(file)
     }
@@ -422,6 +431,7 @@ class MediaStore(
         private const val DIR_UNDO_TRASH_THUMBS = "thumbs_undo_trash"
         const val DIR_CAMERA_TEMP = "camera_temp"
         const val DIR_AUDIO_TEMP = "audio_temp"
+        const val DIR_EXPORT_TEMP = "export_temp"
 
         private val UUID_REGEX =
             Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -439,6 +449,7 @@ class MediaStore(
         fun cleanupStaleTempFilesStatic(context: Context) {
             deleteDirectoryContents(File(context.cacheDir, DIR_CAMERA_TEMP), overwrite = true)
             deleteDirectoryContents(File(context.cacheDir, DIR_AUDIO_TEMP), overwrite = true)
+            deleteDirectoryContents(File(context.cacheDir, DIR_EXPORT_TEMP), overwrite = true)
             val noBackup = context.noBackupFilesDir
             deleteDirectoryContents(File(noBackup, DIR_STAGING), overwrite = false)
             deleteRecursively(File(noBackup, DIR_PENDING_SNAPSHOT_MEDIA))

@@ -1,5 +1,6 @@
 <resources>
-    <string name="app_name">VELORA</string>
+    <string name="app_name">Velora</string>
+    <string name="launcher_name">Velora</string>
     <string name="brand_mark_cd">VELORA emblem</string>
     <string name="brand_portrait_cd">VELORA portrait</string>
     <string name="brand_tagline">Your life. Your thoughts. Your world.</string>
@@ -16,7 +17,6 @@
     <string name="action_edit">Edit</string>
     <string name="action_delete">Delete</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_confirm">Confirm</string>
     <string name="action_undo">Undo</string>
     <string name="action_discard">Discard</string>
     <string name="action_resume">Resume</string>
@@ -55,11 +55,11 @@
     <string name="change_pin_confirm_title">Confirm new PIN</string>
     <string name="change_pin_confirm_subtitle">Enter your new 6 digits again.</string>
     <string name="change_pin_same_error">Choose a different PIN from your current one.</string>
+    <string name="change_pin_matches_vault_error">Choose a PIN different from your private vault PIN.</string>
     <string name="change_pin_success">PIN updated.</string>
 
     <!-- Lock Screen -->
     <string name="lock_title">Your journal is locked.</string>
-    <string name="lock_subtitle">Enter your 6-digit PIN to continue.</string>
     <string name="lock_wrong_pin">That PIN is not right. Try again.</string>
     <string name="lock_attempts_remaining">%1$d tries left before a short wait.</string>
     <string name="lock_attempt_one_remaining">1 try left before a short wait.</string>
@@ -112,15 +112,12 @@
     <string name="mood_option_cd">Mood: %1$s</string>
 
     <!-- Entry Detail -->
-    <string name="detail_title">Entry</string>
     <string name="detail_delete_title">Delete this entry?</string>
     <string name="detail_delete_message">You can undo right away from the message at the bottom.</string>
     <string name="detail_not_found">This entry is no longer here.</string>
     <string name="detail_updated_at">Updated %1$s</string>
 
     <!-- Entry Editor -->
-    <string name="editor_new_title">New entry</string>
-    <string name="editor_edit_title">Edit entry</string>
     <string name="editor_title_placeholder">What\'s on your mind?</string>
     <string name="editor_body_placeholder">Start writing...</string>
     <string name="editor_pick_date_cd">Entry date: %1$s. Tap to change.</string>
@@ -151,7 +148,7 @@
 
     <string name="settings_screenshots_title">Allow screenshots</string>
     <string name="settings_screenshots_subtitle_off">Screenshots and recent-app previews are hidden.</string>
-    <string name="settings_screenshots_subtitle_on">Screenshots and recent-app previews are allowed.</string>
+    <string name="settings_screenshots_subtitle_on">Screenshots are allowed. Recent-app previews stay hidden on Android 13 and newer.</string>
 
     <string name="settings_lock_now_title">Lock journal now</string>
     <string name="settings_lock_now_subtitle">Return to the PIN screen right away.</string>
@@ -174,8 +171,6 @@
     <string name="settings_storage_free_title">Free space on device</string>
     <string name="settings_storage_free_value">%1$s available</string>
 
-    <string name="settings_about_offline_title">Fully offline</string>
-    <string name="settings_about_offline_subtitle">Version %1$s. No internet permission. Database encrypted on this device.</string>
 
     <!-- Duration formatting -->
     <string name="duration_seconds">%1$ds</string>
@@ -351,7 +346,6 @@
     <string name="settings_tags_subtitle">Rename, merge, or remove tags.</string>
 
     <!-- Calendar -->
-    <string name="calendar_title">Calendar</string>
     <string name="calendar_today">Today</string>
     <string name="calendar_prev_month_cd">Previous month</string>
     <string name="calendar_next_month_cd">Next month</string>
@@ -364,7 +358,6 @@
     <string name="calendar_no_entries_for_day">This chapter is still unwritten.</string>
     <string name="calendar_future_day_hint">Entries for future days cannot be created here.</string>
     <string name="calendar_back_to_day_cd">Back to day entries</string>
-    <string name="calendar_legend_no_mood">Amber ring means no mood recorded</string>
     <plurals name="calendar_day_entry_count">
         <item quantity="one">%1$d entry</item>
         <item quantity="other">%1$d entries</item>
@@ -450,4 +443,261 @@
     <string name="tags_renamed_snackbar">Tag renamed.</string>
     <string name="tags_merged_snackbar">Tags merged.</string>
     <string name="tags_deleted_snackbar">Tag deleted.</string>
+
+    <!-- Reminders -->
+    <string name="reminder_channel_writing_name">Writing reminders</string>
+    <string name="reminder_channel_writing_desc">Daily or weekly reminders to open your journal.</string>
+    <string name="reminder_channel_backup_name">Backup reminders</string>
+    <string name="reminder_channel_backup_desc">Gentle reminders to save an encrypted backup.</string>
+    <string name="reminder_writing_title">Velora</string>
+    <string name="reminder_writing_body">Take a minute to write.</string>
+    <string name="reminder_backup_title">Velora</string>
+    <string name="reminder_backup_body">Time to back up your journal.</string>
+
+    <string name="reminders_title">Reminders</string>
+    <string name="reminders_writing_section">Writing reminder</string>
+    <string name="reminders_writing_toggle_title">Remind me to write</string>
+    <string name="reminders_writing_toggle_subtitle">A quiet notification with no entry details. Skipped if you already wrote today.</string>
+    <string name="reminders_time_label">Time</string>
+    <string name="reminders_time_cd">Reminder time: %1$s. Tap to change.</string>
+    <string name="reminders_days_label">Days</string>
+    <string name="reminders_next_label">Next reminder: %1$s</string>
+    <string name="reminders_next_off">Writing reminder is off.</string>
+    <string name="reminders_next_no_days">Choose at least one day.</string>
+    <string name="reminders_picker_title">Choose reminder time</string>
+    <string name="reminders_picker_confirm">Set time</string>
+    <string name="reminders_backup_section">Backup reminder</string>
+    <string name="reminders_backup_toggle_title">Remind me to back up</string>
+    <string name="reminders_backup_toggle_subtitle">Sends a generic notification when a backup is overdue. Uses no internet.</string>
+    <string name="reminders_inexact_note">Reminders arrive close to the chosen time to save battery.</string>
+    <string name="reminders_permission_title">Allow notifications</string>
+    <string name="reminders_permission_message">Notifications let Velora remind you to write or back up. Reminder text never includes your entries or mood.</string>
+    <string name="reminders_permission_allow">Allow</string>
+    <string name="reminders_permission_banner_title">Notifications are turned off</string>
+    <string name="reminders_permission_banner_body">Your reminder schedule is saved, but Android is blocking notifications from Velora.</string>
+    <string name="reminders_open_settings">Notification settings</string>
+    <string name="reminders_channel_settings_title">System notification settings</string>
+    <string name="reminders_channel_settings_subtitle">Adjust sound, vibration, or lock screen visibility in Android.</string>
+    <string name="reminders_privacy_note">Reminder notifications are hidden on the lock screen and never show entry titles, text, counts, or streaks.</string>
+
+    <string name="settings_reminders_title">Reminders</string>
+    <string name="settings_reminders_subtitle_off">Off</string>
+    <string name="settings_reminders_subtitle_time">Writing reminder at %1$s</string>
+    <string name="settings_reminders_subtitle_time_and_backup">At %1$s, plus backup reminders</string>
+    <string name="settings_reminders_subtitle_backup_only">Backup reminder on</string>
+
+    <!-- Pinned Entries -->
+    <string name="pin_action">Pin</string>
+    <string name="unpin_action">Unpin</string>
+    <string name="pin_section_title">Pinned</string>
+    <string name="pin_section_count">%1$d of %2$d</string>
+    <string name="pin_badge_cd">Pinned entry</string>
+    <string name="pin_limit_reached">You can pin up to 5 entries. Unpin one first.</string>
+    <string name="pin_added_snackbar">Entry pinned.</string>
+    <string name="pin_removed_snackbar">Entry unpinned.</string>
+    <string name="entry_more_actions_cd">More actions</string>
+
+    <!-- On This Day -->
+    <string name="on_this_day_title">On this day</string>
+    <string name="on_this_day_show_all">Show all (%1$d)</string>
+    <string name="on_this_day_show_less">Show fewer</string>
+    <string name="on_this_day_leap_note">Written on %1$s</string>
+    <plurals name="on_this_day_years_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <string name="settings_show_on_this_day_title">On this day</string>
+    <string name="settings_show_on_this_day_subtitle">Show past entries from this same date on your timeline.</string>
+
+    <!-- Prompts and Templates -->
+    <string name="prompt_of_the_day_label">Prompt of the day</string>
+    <string name="prompt_of_the_day_cta">Write</string>
+    <string name="prompt_picker_title">Writing prompt</string>
+    <string name="prompt_picker_shuffle">Shuffle</string>
+    <string name="prompt_picker_use">Use prompt</string>
+    <string name="editor_action_prompt">Prompt</string>
+    <string name="editor_action_template">Template</string>
+    <string name="template_picker_title">Insert template</string>
+    <string name="template_picker_yours">Your templates</string>
+    <string name="template_picker_builtin">Built-in</string>
+    <string name="template_picker_manage">Manage</string>
+
+    <string name="templates_title">Templates</string>
+    <string name="templates_add_cd">Create template</string>
+    <string name="templates_empty_title">No custom templates yet</string>
+    <string name="templates_empty_subtitle">Save an outline you like to reuse when starting a new entry.</string>
+    <string name="templates_section_yours">Your templates</string>
+    <string name="templates_section_builtin">Built-in templates</string>
+    <string name="templates_builtin_note">Built-in templates are always available in the editor.</string>
+    <string name="templates_create_title">New template</string>
+    <string name="templates_edit_title">Edit template</string>
+    <string name="templates_name_label">Template name</string>
+    <string name="templates_body_label">Template text</string>
+    <string name="templates_name_required">Enter a name for this template.</string>
+    <string name="templates_delete_title">Delete %1$s?</string>
+    <string name="templates_delete_message">Existing journal entries are not changed.</string>
+    <string name="templates_move_up_cd">Move %1$s up</string>
+    <string name="templates_move_down_cd">Move %1$s down</string>
+    <string name="templates_saved_snackbar">Template saved.</string>
+    <string name="templates_deleted_snackbar">Template deleted.</string>
+    <string name="settings_templates_title">Templates</string>
+    <string name="settings_templates_subtitle">Create, edit, and reorder reusable entry outlines.</string>
+    <string name="settings_show_prompt_title">Prompt of the day</string>
+    <string name="settings_show_prompt_subtitle">Show a daily writing prompt on your timeline.</string>
+
+    <!-- Insights -->
+    <string name="insights_title">Insights</string>
+    <string name="insights_empty">Write a few entries and your patterns will show up here.</string>
+    <string name="insights_card_title">Insights</string>
+    <string name="insights_card_open">View</string>
+    <string name="insights_card_cd">Open writing insights</string>
+    <string name="insights_streak_title">Writing streak</string>
+    <string name="insights_streak_current_label">Current</string>
+    <string name="insights_streak_longest_label">Longest</string>
+    <string name="insights_streak_lost">A new day, a fresh start.</string>
+    <plurals name="insights_days_count">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="insights_activity_title">Entries</string>
+    <string name="insights_this_week">This week</string>
+    <string name="insights_this_month">This month</string>
+    <string name="insights_all_time">All time</string>
+    <string name="insights_total_words">Total words</string>
+    <string name="insights_mood_trend_title">Mood over time</string>
+    <string name="insights_range_7d">7 days</string>
+    <string name="insights_range_30d">30 days</string>
+    <string name="insights_range_12m">12 months</string>
+    <string name="insights_mood_trend_empty">No moods recorded in this period.</string>
+    <string name="insights_mood_trend_cd">Mood trend chart for %1$s, average mood %2$s across %3$d points.</string>
+    <string name="insights_mood_dist_title">Mood breakdown</string>
+    <string name="insights_mood_dist_empty">Record a mood on your entries to see the breakdown here.</string>
+    <string name="insights_mood_dist_row_value">%1$d (%2$d%%)</string>
+    <string name="insights_weekday_title">Entries by weekday</string>
+    <string name="insights_weekday_cd">Entries by weekday bar chart. Most active day: %1$s with %2$d entries.</string>
+    <string name="insights_top_tags_title">Top tags</string>
+    <string name="insights_top_tags_empty">Add tags to entries to see your common themes.</string>
+    <string name="settings_insights_title">Insights</string>
+    <string name="settings_insights_subtitle">Streaks, mood trends, writing cadence, and top tags.</string>
+    <string name="settings_show_streaks_title">Show streaks</string>
+    <string name="settings_show_streaks_subtitle">Display current and longest writing streaks on your timeline and in Insights.</string>
+
+    <!-- Private Vault -->
+    <string name="settings_vault_title">Private vault</string>
+    <string name="settings_vault_subtitle_not_set">Set up a separate PIN for hidden entries.</string>
+    <string name="settings_vault_subtitle_set">Protected by a separate PIN.</string>
+    <string name="settings_vault_subtitle_pending">Private entries are waiting for a vault PIN.</string>
+    <string name="vault_title">Private vault</string>
+    <string name="vault_explanation">Private entries stay hidden until you unlock the vault.</string>
+    <string name="vault_honesty_note">The vault PIN is an extra access gate on top of the encrypted database, not a separate encryption layer. Biometrics are not used for the vault.</string>
+    <string name="vault_restored_pending_note">This journal has private entries restored from a backup. They stay hidden until you set a new vault PIN.</string>
+    <string name="vault_setup_create_title">Create a vault PIN</string>
+    <string name="vault_setup_create_subtitle">Choose 6 digits different from your main journal PIN.</string>
+    <string name="vault_setup_confirm_title">Confirm vault PIN</string>
+    <string name="vault_setup_confirm_subtitle">Enter the same 6 digits once more.</string>
+    <string name="vault_setup_matches_main_error">Your vault PIN must be different from your main journal PIN.</string>
+    <string name="vault_setup_saving">Saving vault PIN...</string>
+    <string name="vault_setup_done_snackbar">Private vault PIN set.</string>
+    <string name="vault_unlock_title">Unlock private vault</string>
+    <string name="vault_lock_now_cd">Lock private vault</string>
+    <string name="vault_change_pin">Change vault PIN</string>
+    <string name="vault_change_pin_current_title">Enter current vault PIN</string>
+    <string name="vault_change_pin_current_subtitle">Confirm your vault PIN before choosing a new one.</string>
+    <string name="vault_change_pin_new_title">Choose a new vault PIN</string>
+    <string name="vault_change_pin_new_subtitle">Pick 6 digits different from your main PIN and current vault PIN.</string>
+    <string name="vault_change_pin_success">Vault PIN updated.</string>
+    <string name="vault_locked_snackbar">Private vault locked.</string>
+    <string name="vault_search_placeholder">Search private entries</string>
+    <string name="vault_empty_title">Your vault is empty</string>
+    <string name="vault_empty_message">Private entries stay hidden until you unlock the vault.</string>
+    <string name="vault_write_entry_cd">Write a new private entry</string>
+    <string name="vault_action_move_in">Move to private vault</string>
+    <string name="vault_action_move_out">Move out</string>
+    <string name="vault_moved_in_snackbar">Moved to private vault.</string>
+    <string name="vault_moved_out_snackbar">Moved out of private vault.</string>
+    <string name="vault_setup_required_title">Set up private vault first</string>
+    <string name="vault_setup_required_message">Choose a separate 6-digit vault PIN before hiding entries. Private entries stay hidden until you unlock the vault.</string>
+    <string name="vault_setup_required_cta">Set up vault</string>
+    <string name="vault_forgot_pin">Forgot vault PIN?</string>
+    <string name="vault_forgot_title">Forgot vault PIN?</string>
+    <string name="vault_forgot_message">Your vault PIN cannot be reset with your main PIN. You can either restore from an encrypted backup (which lets you set a new vault PIN), or remove the vault PIN and permanently delete all private entries.</string>
+    <string name="vault_forgot_restore">Restore from backup</string>
+    <string name="vault_forgot_delete">Delete private entries</string>
+    <string name="vault_wipe_confirm_title">Delete all private entries?</string>
+    <string name="vault_wipe_confirm_message">This permanently deletes every entry, draft, photo, and voice note inside the private vault, then removes the vault PIN. This cannot be undone. Type DELETE below, then confirm with your main PIN.</string>
+    <string name="vault_wipe_confirm_label">Type DELETE</string>
+    <string name="vault_wipe_confirm_keyword">DELETE</string>
+    <string name="vault_wipe_confirm_continue">Continue</string>
+    <string name="vault_wipe_pin_title">Confirm with main PIN</string>
+    <string name="vault_wipe_pin_subtitle">Enter your main 6-digit journal PIN to permanently delete all private entries.</string>
+    <string name="vault_wipe_done_snackbar">Private vault cleared and PIN removed.</string>
+
+    <!-- Export (Markdown and PDF) -->
+    <string name="settings_export_title">Export</string>
+    <string name="settings_export_subtitle">Save readable Markdown or PDF (not encrypted).</string>
+    <string name="export_title">Export</string>
+    <string name="export_entry_action">Export entry</string>
+    <string name="export_warning_message">This file is not protected. Anyone who gets it can read it. For safekeeping, use an encrypted backup.</string>
+    <string name="export_scope_label">What to export</string>
+    <string name="export_scope_all">Everything</string>
+    <string name="export_scope_date_range">Date range</string>
+    <string name="export_scope_tag">One tag</string>
+    <string name="export_scope_single">Single entry</string>
+    <string name="export_scope_single_summary">%1$s (%2$s)</string>
+    <string name="export_scope_pick_dates">Choose dates</string>
+    <string name="export_scope_no_tags">No tags available yet.</string>
+    <string name="export_format_label">Format</string>
+    <string name="export_format_markdown">Markdown (.zip)</string>
+    <string name="export_format_markdown_desc">One .md file per entry, index.md, and a media folder.</string>
+    <string name="export_format_pdf">PDF (.pdf)</string>
+    <string name="export_format_pdf_desc">Cover page, formatted entries, photos, and voice note labels.</string>
+    <string name="export_include_hidden">Include private vault entries</string>
+    <string name="export_include_hidden_hint">Only available while your private vault is unlocked.</string>
+    <string name="export_include_hidden_single_hint">This entry is in your private vault. Confirm above to export it unencrypted.</string>
+    <string name="export_vault_locked_notice">Unlock your private vault from Settings first to export private entries.</string>
+    <string name="export_cta">Choose where to save</string>
+    <string name="export_reauth_title">Confirm it is you</string>
+    <string name="export_reauth_subtitle">Enter your main PIN before creating an unencrypted export.</string>
+    <string name="export_reauth_biometric_title">Confirm export</string>
+    <string name="export_reauth_biometric_subtitle">Verify your identity to create an unencrypted export</string>
+    <string name="export_progress_title">Exporting...</string>
+    <string name="export_stage_preparing">Preparing entries...</string>
+    <string name="export_stage_writing_entries">Writing %1$d of %2$d entries...</string>
+    <string name="export_stage_writing_media">Copying %1$d of %2$d attachments...</string>
+    <string name="export_stage_finalizing">Finishing file...</string>
+    <string name="export_success_snackbar">Export saved (%1$d entries).</string>
+    <string name="export_cancelled_snackbar">Export cancelled.</string>
+    <string name="export_error_empty">No entries match that selection.</string>
+    <string name="export_error_space">Not enough free space to create this export.</string>
+    <string name="export_error_vault_locked">Private vault locked before export finished.</string>
+    <string name="export_error_io">Could not save the export file. Try another location.</string>
+    <string name="export_error_auth">Confirm your PIN before exporting.</string>
+
+    <!-- Quick Capture Widget and Shortcut -->
+    <string name="widget_new_entry_label">New entry</string>
+    <string name="widget_new_entry_desc">Quick shortcut to write a new journal entry. Shows no entry content.</string>
+    <string name="shortcut_new_entry_short">New entry</string>
+    <string name="shortcut_new_entry_long">Write a new entry</string>
+
+    <!-- About and Open Source Licenses -->
+    <string name="settings_about_row_title">About Velora</string>
+    <string name="settings_about_row_subtitle">Version %1$s. Offline, private, and collects nothing.</string>
+    <string name="settings_licenses_row_title">Open source licenses</string>
+    <string name="settings_licenses_row_subtitle">Libraries, fonts, and notices bundled with Velora.</string>
+    <string name="about_title">About Velora</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_privacy_heading">Offline by design</string>
+    <string name="about_privacy_body">Velora is completely offline and collects nothing. There is no internet permission, no account, no analytics, and no ads. Your entries and attachments stay encrypted on this device unless you choose to export or share a backup.</string>
+    <string name="about_permissions_heading">Permissions</string>
+    <string name="about_permissions_not_requested">Camera, storage, photos, location, contacts, and internet permissions are never requested. Photos use the system photo picker, and taking a photo hands off to your camera app.</string>
+    <string name="about_perm_biometric_title">Biometric hardware</string>
+    <string name="about_perm_biometric_reason">Optional quick unlock for the main journal and export confirmation. Your PIN always works, and the private vault uses only its PIN.</string>
+    <string name="about_perm_mic_title">Microphone (optional)</string>
+    <string name="about_perm_mic_reason">Requested only when you choose to record a voice note.</string>
+    <string name="about_perm_notifications_title">Notifications (optional)</string>
+    <string name="about_perm_notifications_reason">Requested only when you turn on writing or backup reminders. Notifications never show entry text.</string>
+    <string name="about_perm_boot_title">Run at startup</string>
+    <string name="about_perm_boot_reason">Reschedules your local writing and backup reminders after your phone restarts or the app updates.</string>
+    <string name="licenses_title">Open source licenses</string>
+    <string name="licenses_intro">Velora bundles the following open source libraries and fonts. Tap SQLCipher or any entry to view details.</string>
 </resources>

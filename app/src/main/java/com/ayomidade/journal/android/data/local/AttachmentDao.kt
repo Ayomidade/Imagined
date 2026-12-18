@@ -85,15 +85,29 @@ interface AttachmentDao {
 
     @Query(
         """
-        SELECT entryId,
-               SUM(CASE WHEN type = 'photo' THEN 1 ELSE 0 END) AS photoCount,
-               SUM(CASE WHEN type = 'audio' THEN 1 ELSE 0 END) AS audioCount
-        FROM attachments
-        WHERE entryId IS NOT NULL AND state = 'ACTIVE'
-        GROUP BY entryId
+        SELECT a.entryId,
+               SUM(CASE WHEN a.type = 'photo' THEN 1 ELSE 0 END) AS photoCount,
+               SUM(CASE WHEN a.type = 'audio' THEN 1 ELSE 0 END) AS audioCount
+        FROM attachments a
+        INNER JOIN entries e ON e.id = a.entryId
+        WHERE a.state = 'ACTIVE' AND e.hidden = 0
+        GROUP BY a.entryId
         """,
     )
     fun observeEntryAttachmentCounts(): Flow<List<EntryAttachmentCounts>>
+
+    @Query(
+        """
+        SELECT a.entryId,
+               SUM(CASE WHEN a.type = 'photo' THEN 1 ELSE 0 END) AS photoCount,
+               SUM(CASE WHEN a.type = 'audio' THEN 1 ELSE 0 END) AS audioCount
+        FROM attachments a
+        INNER JOIN entries e ON e.id = a.entryId
+        WHERE a.state = 'ACTIVE' AND e.hidden = 1
+        GROUP BY a.entryId
+        """,
+    )
+    fun observeHiddenEntryAttachmentCounts(): Flow<List<EntryAttachmentCounts>>
 
     @Query(
         """
@@ -109,10 +123,37 @@ interface AttachmentDao {
 
     @Query(
         """
+        SELECT * FROM attachments
+        WHERE entryId IN (:entryIds) AND state = 'ACTIVE'
+        ORDER BY entryId ASC, createdAt ASC, id ASC
+        """,
+    )
+    suspend fun getActiveForEntries(entryIds: List<Long>): List<AttachmentEntity>
+
+    @Query(
+        """
+        SELECT * FROM attachments
+        WHERE entryId IN (:entryIds)
+        ORDER BY id ASC
+        """,
+    )
+    suspend fun getAllForEntries(entryIds: List<Long>): List<AttachmentEntity>
+
+    @Query("DELETE FROM attachments WHERE entryId IN (:entryIds)")
+    suspend fun deleteAllForEntries(entryIds: List<Long>)
+
+    @Query(
+        """
         SELECT COUNT(*) AS attachmentCount,
-               COALESCE(SUM(byteSize), 0) AS totalBytes
-        FROM attachments
-        WHERE state = 'ACTIVE'
+               COALESCE(SUM(a.byteSize), 0) AS totalBytes
+        FROM attachments a
+        LEFT JOIN entries e ON e.id = a.entryId
+        WHERE a.state = 'ACTIVE'
+          AND (a.draftKey IS NULL OR a.draftKey != -1)
+          AND (a.draftKey IS NULL OR NOT EXISTS (
+              SELECT 1 FROM entries eh WHERE eh.id = a.draftKey AND eh.hidden = 1
+          ))
+          AND (e.id IS NULL OR e.hidden = 0)
         """,
     )
     fun observeStorageStats(): Flow<MediaStorageStats>

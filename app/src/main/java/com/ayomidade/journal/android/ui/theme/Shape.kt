@@ -11,5 +11,3 @@ val VeloraShapes = Shapes(
     large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
-
-val AyomidadeShapes: Shapes = VeloraShapes

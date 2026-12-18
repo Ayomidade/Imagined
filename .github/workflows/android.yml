@@ -58,6 +58,16 @@ jobs:
       - name: Run lint, unit tests, and assembleDebug
         run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

@@ -159,6 +159,37 @@ class AppLockManager(
         pinHasher.verify(pin, record)
     }
 
+    /**
+     * Verifies the main PIN for sensitive unlocked actions (PIN change, unencrypted export,
+     * permanent vault wipe) while enforcing the same escalating LockoutPolicy as app unlock.
+     */
+    suspend fun verifyPinForSensitiveAction(pin: CharArray): PinCheckResult = withContext(ioDispatcher) {
+        val currentLockout = pinVault.getLockout()
+        val activeRemaining = remainingMs(currentLockout)
+        if (activeRemaining > 0L) {
+            return@withContext PinCheckResult.LockedOut(activeRemaining)
+        }
+        val record = pinVault.getPinRecord() ?: return@withContext PinCheckResult.Wrong(1, 0L)
+        val matched = pinHasher.verify(pin, record)
+        if (matched) {
+            pinVault.saveLockout(LockoutPolicy.recordSuccess())
+            PinCheckResult.Success
+        } else {
+            val updated = LockoutPolicy.recordFailure(
+                current = currentLockout,
+                nowElapsedMs = elapsedRealtimeProvider(),
+                nowEpochMs = epochMillisProvider(),
+                currentBootCount = readBootCount(),
+            )
+            pinVault.saveLockout(updated)
+            PinCheckResult.Wrong(updated.failedAttempts, remainingMs(updated))
+        }
+    }
+
+    suspend fun currentLockoutRemainingMs(): Long = withContext(ioDispatcher) {
+        remainingMs(pinVault.getLockout())
+    }
+
     suspend fun changePin(newPin: CharArray) {
         withContext(ioDispatcher) {
             val record = pinHasher.hashNewPin(newPin)

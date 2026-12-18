@@ -43,6 +43,17 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 backupReminderDismissedUntil = prefs[KEY_REMINDER_DISMISSED_UNTIL] ?: 0L,
                 safetySnapshotAt = prefs[KEY_SAFETY_SNAPSHOT_AT],
                 safetySnapshotEntryCount = prefs[KEY_SAFETY_SNAPSHOT_ENTRY_COUNT] ?: 0,
+                showPromptOfTheDay = prefs[KEY_SHOW_PROMPT_OF_THE_DAY] ?: true,
+                showOnThisDay = prefs[KEY_SHOW_ON_THIS_DAY] ?: true,
+                showStreaks = prefs[KEY_SHOW_STREAKS] ?: true,
+                writingReminderEnabled = prefs[KEY_WRITING_REMINDER_ENABLED] ?: false,
+                writingReminderHour = (prefs[KEY_WRITING_REMINDER_HOUR] ?: DEFAULT_REMINDER_HOUR).coerceIn(0, 23),
+                writingReminderMinute = (prefs[KEY_WRITING_REMINDER_MINUTE] ?: DEFAULT_REMINDER_MINUTE).coerceIn(0, 59),
+                writingReminderDays = decodeDays(prefs[KEY_WRITING_REMINDER_DAYS]),
+                backupReminderEnabled = prefs[KEY_BACKUP_REMINDER_ENABLED] ?: false,
+                writtenTodayDateIso = prefs[KEY_WRITTEN_TODAY_DATE],
+                cachedEntryCount = (prefs[KEY_CACHED_ENTRY_COUNT] ?: 0).coerceAtLeast(0),
+                lastBackupNotificationDateIso = prefs[KEY_LAST_BACKUP_NOTIFICATION_DATE],
             )
         }
 
@@ -70,11 +81,98 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_ONBOARDING_COMPLETE] = complete }
     }
 
+    suspend fun setShowPromptOfTheDay(show: Boolean) {
+        dataStore.edit { it[KEY_SHOW_PROMPT_OF_THE_DAY] = show }
+    }
+
+    suspend fun setShowOnThisDay(show: Boolean) {
+        dataStore.edit { it[KEY_SHOW_ON_THIS_DAY] = show }
+    }
+
+    suspend fun setShowStreaks(show: Boolean) {
+        dataStore.edit { it[KEY_SHOW_STREAKS] = show }
+    }
+
+    suspend fun setWritingReminderEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_WRITING_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setWritingReminderTime(hour: Int, minute: Int) {
+        dataStore.edit {
+            it[KEY_WRITING_REMINDER_HOUR] = hour.coerceIn(0, 23)
+            it[KEY_WRITING_REMINDER_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setWritingReminderDays(days: Set<Int>) {
+        dataStore.edit {
+            it[KEY_WRITING_REMINDER_DAYS] = encodeDays(days)
+        }
+    }
+
+    suspend fun setBackupReminderEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_BACKUP_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun updateReminderSnapshot(writtenTodayDateIso: String?, cachedEntryCount: Int) {
+        dataStore.edit {
+            if (writtenTodayDateIso == null) {
+                it.remove(KEY_WRITTEN_TODAY_DATE)
+            } else {
+                it[KEY_WRITTEN_TODAY_DATE] = writtenTodayDateIso
+            }
+            it[KEY_CACHED_ENTRY_COUNT] = cachedEntryCount.coerceAtLeast(0)
+        }
+    }
+
+    suspend fun setLastBackupNotificationDate(dateIso: String?) {
+        dataStore.edit {
+            if (dateIso == null) {
+                it.remove(KEY_LAST_BACKUP_NOTIFICATION_DATE)
+            } else {
+                it[KEY_LAST_BACKUP_NOTIFICATION_DATE] = dateIso
+            }
+        }
+    }
+
+    /**
+     * Applies non-security preferences restored from a backup or safety copy.
+     * Local-only derived flags, notification permission state, and lock settings are never touched.
+     */
+    suspend fun applyRestoredPreferences(
+        themeMode: ThemeMode? = null,
+        dynamicColor: Boolean? = null,
+        weekStart: WeekStart? = null,
+        showPromptOfTheDay: Boolean? = null,
+        showOnThisDay: Boolean? = null,
+        showStreaks: Boolean? = null,
+        writingReminderEnabled: Boolean? = null,
+        writingReminderHour: Int? = null,
+        writingReminderMinute: Int? = null,
+        writingReminderDays: Set<Int>? = null,
+        backupReminderEnabled: Boolean? = null,
+    ) {
+        dataStore.edit { prefs ->
+            themeMode?.let { prefs[KEY_THEME_MODE] = it.storageValue }
+            dynamicColor?.let { prefs[KEY_DYNAMIC_COLOR] = it }
+            weekStart?.let { prefs[KEY_WEEK_START] = it.storageValue }
+            showPromptOfTheDay?.let { prefs[KEY_SHOW_PROMPT_OF_THE_DAY] = it }
+            showOnThisDay?.let { prefs[KEY_SHOW_ON_THIS_DAY] = it }
+            showStreaks?.let { prefs[KEY_SHOW_STREAKS] = it }
+            writingReminderEnabled?.let { prefs[KEY_WRITING_REMINDER_ENABLED] = it }
+            writingReminderHour?.let { prefs[KEY_WRITING_REMINDER_HOUR] = it.coerceIn(0, 23) }
+            writingReminderMinute?.let { prefs[KEY_WRITING_REMINDER_MINUTE] = it.coerceIn(0, 59) }
+            writingReminderDays?.let { prefs[KEY_WRITING_REMINDER_DAYS] = encodeDays(it) }
+            backupReminderEnabled?.let { prefs[KEY_BACKUP_REMINDER_ENABLED] = it }
+        }
+    }
+
     suspend fun recordBackup(atMillis: Long, entryCount: Int) {
         dataStore.edit {
             it[KEY_LAST_BACKUP_AT] = atMillis
             it[KEY_LAST_BACKUP_ENTRY_COUNT] = entryCount
             it.remove(KEY_REMINDER_DISMISSED_UNTIL)
+            it.remove(KEY_LAST_BACKUP_NOTIFICATION_DATE)
         }
     }
 
@@ -97,6 +195,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     companion object {
+        const val DEFAULT_REMINDER_HOUR = 20
+        const val DEFAULT_REMINDER_MINUTE = 0
+
         private val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         private val KEY_ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -108,5 +209,30 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_REMINDER_DISMISSED_UNTIL = longPreferencesKey("backup_reminder_dismissed_until")
         private val KEY_SAFETY_SNAPSHOT_AT = longPreferencesKey("safety_snapshot_at")
         private val KEY_SAFETY_SNAPSHOT_ENTRY_COUNT = intPreferencesKey("safety_snapshot_entry_count")
+
+        private val KEY_SHOW_PROMPT_OF_THE_DAY = booleanPreferencesKey("show_prompt_of_the_day")
+        private val KEY_SHOW_ON_THIS_DAY = booleanPreferencesKey("show_on_this_day")
+        private val KEY_SHOW_STREAKS = booleanPreferencesKey("show_streaks")
+        private val KEY_WRITING_REMINDER_ENABLED = booleanPreferencesKey("writing_reminder_enabled")
+        private val KEY_WRITING_REMINDER_HOUR = intPreferencesKey("writing_reminder_hour")
+        private val KEY_WRITING_REMINDER_MINUTE = intPreferencesKey("writing_reminder_minute")
+        private val KEY_WRITING_REMINDER_DAYS = stringPreferencesKey("writing_reminder_days")
+        private val KEY_BACKUP_REMINDER_ENABLED = booleanPreferencesKey("backup_reminder_enabled")
+
+        private val KEY_WRITTEN_TODAY_DATE = stringPreferencesKey("written_today_date")
+        private val KEY_CACHED_ENTRY_COUNT = intPreferencesKey("cached_entry_count")
+        private val KEY_LAST_BACKUP_NOTIFICATION_DATE = stringPreferencesKey("last_backup_notification_date")
+
+        fun encodeDays(days: Set<Int>): String =
+            days.filter { it in 1..7 }.sorted().joinToString(",")
+
+        fun decodeDays(raw: String?): Set<Int> {
+            if (raw == null) return UserSettings.DEFAULT_REMINDER_DAYS
+            if (raw.isBlank()) return emptySet()
+            return raw.split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 1..7 }
+                .toSet()
+        }
     }
 }

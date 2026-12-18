@@ -1,0 +1,140 @@
+package com.ayomidade.journal.android.reminders
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.ayomidade.journal.android.MainActivity
+import com.ayomidade.journal.android.R
+
+/**
+ * Builds and posts strictly generic, lock-screen-hidden reminder notifications.
+ * Notifications never include journal entry titles, text, tags, counts, moods, or streaks.
+ */
+object ReminderNotifications {
+
+    fun ensureChannels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val writing = NotificationChannel(
+            ReminderContract.CHANNEL_WRITING,
+            context.getString(R.string.reminder_channel_writing_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.reminder_channel_writing_desc)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+        val backup = NotificationChannel(
+            ReminderContract.CHANNEL_BACKUP,
+            context.getString(R.string.reminder_channel_backup_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.reminder_channel_backup_desc)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+        manager.createNotificationChannels(listOf(writing, backup))
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    fun buildWritingReminderNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_NEW_ENTRY,
+            requestCode = ReminderContract.REQUEST_CODE_WRITING_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_WRITING)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.reminder_writing_title))
+            .setContentText(context.getString(R.string.reminder_writing_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    fun buildBackupReminderNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_SETTINGS,
+            requestCode = ReminderContract.REQUEST_CODE_BACKUP_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_BACKUP)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.reminder_backup_title))
+            .setContentText(context.getString(R.string.reminder_backup_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postWritingReminder(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_WRITING,
+                buildWritingReminderNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postBackupReminder(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_BACKUP,
+                buildBackupReminderNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun buildLaunchPendingIntent(
+        context: Context,
+        destination: String,
+        requestCode: Int,
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(ReminderContract.EXTRA_DESTINATION, destination)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+}

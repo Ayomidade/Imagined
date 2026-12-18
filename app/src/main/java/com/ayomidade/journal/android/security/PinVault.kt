@@ -19,8 +19,10 @@ private data class VaultPayload(
 class PinVault(
     context: Context,
     private val crypto: KeystoreCrypto = KeystoreCrypto(KEY_ALIAS),
+    fileName: String = VAULT_FILE_NAME,
+    private val aad: ByteArray = AAD,
 ) {
-    private val vaultFile = File(context.noBackupFilesDir, VAULT_FILE_NAME)
+    private val vaultFile = File(context.noBackupFilesDir, fileName)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
 
@@ -49,11 +51,17 @@ class PinVault(
         writePayload(updated)
     }
 
+    fun clearPinRecord() = synchronized(lock) {
+        if (vaultFile.exists()) {
+            com.ayomidade.journal.android.media.EncryptedMediaFile.overwriteAndDelete(vaultFile)
+        }
+    }
+
     private fun readPayload(): VaultPayload {
         if (!vaultFile.exists()) return VaultPayload()
         val encrypted = vaultFile.readBytes()
         val plain = try {
-            crypto.decrypt(encrypted, AAD)
+            crypto.decrypt(encrypted, aad)
         } catch (cause: Exception) {
             throw SecurityException("Unable to decrypt PIN vault", cause)
         }
@@ -69,7 +77,7 @@ class PinVault(
     private fun writePayload(payload: VaultPayload) {
         val encoded = json.encodeToString(payload).toByteArray(Charsets.UTF_8)
         try {
-            val encrypted = crypto.encrypt(encoded, AAD)
+            val encrypted = crypto.encrypt(encoded, aad)
             KeystoreCrypto.writeAtomically(vaultFile, encrypted)
         } finally {
             encoded.fill(0)

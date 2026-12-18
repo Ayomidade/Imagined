@@ -34,6 +34,8 @@ object BackupArchive {
     private const val MAX_MANIFEST_BYTES = 16L * 1024L * 1024L
     private const val MAX_DATA_BYTES = 268_435_456L
     private const val MAX_ATTACHMENTS = 100_000
+    private const val MAX_TEMPLATES = 10_000
+    private const val MAX_TEMPLATE_NAME_LENGTH = 200
     private const val STREAM_BUFFER_SIZE = 65_536
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
 
@@ -242,6 +244,10 @@ object BackupArchive {
         if (manifest.attachmentCount > MAX_ATTACHMENTS) {
             throw BackupException.CorruptFile()
         }
+        val manifestTemplateCount = manifest.templateCount
+        if (manifestTemplateCount != null && (manifestTemplateCount < 0 || manifestTemplateCount > MAX_TEMPLATES)) {
+            throw BackupException.CorruptFile()
+        }
         if (manifest.formatVersion == 1 &&
             (manifest.attachmentCount != 0 || manifest.attachments.isNotEmpty() || manifest.totalAttachmentBytes != 0L)
         ) {
@@ -296,6 +302,12 @@ object BackupArchive {
         if (expectAttachmentFiles && seenAttachmentCount != manifest.attachmentCount) {
             throw BackupException.CorruptFile()
         }
+        if (manifest.templateCount != null && manifest.templateCount != data.templates.size) {
+            throw BackupException.CorruptFile()
+        }
+        if (data.templates.size > MAX_TEMPLATES) {
+            throw BackupException.CorruptFile()
+        }
 
         val tagUuids = HashSet<String>(data.tags.size * 2)
         val normalizedTagNames = HashSet<String>(data.tags.size * 2)
@@ -333,6 +345,28 @@ object BackupArchive {
 
         for (att in manifest.attachments) {
             if (att.entryUuid !in entryUuids) {
+                throw BackupException.CorruptFile()
+            }
+        }
+
+        val templateUuids = HashSet<String>(data.templates.size * 2)
+        for (template in data.templates) {
+            requireValidUuid(template.uuid)
+            if (!templateUuids.add(template.uuid)) throw BackupException.CorruptFile()
+            val trimmedName = template.name.trim()
+            if (trimmedName.isEmpty() || trimmedName.length > MAX_TEMPLATE_NAME_LENGTH) {
+                throw BackupException.CorruptFile()
+            }
+        }
+
+        data.settings?.let { s ->
+            if (s.writingReminderHour != null && s.writingReminderHour !in 0..23) {
+                throw BackupException.CorruptFile()
+            }
+            if (s.writingReminderMinute != null && s.writingReminderMinute !in 0..59) {
+                throw BackupException.CorruptFile()
+            }
+            if (s.writingReminderDays != null && s.writingReminderDays.any { it !in 1..7 }) {
                 throw BackupException.CorruptFile()
             }
         }

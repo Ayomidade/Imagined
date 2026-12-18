@@ -29,6 +29,7 @@ data class BackupManifest(
     val attachmentCount: Int,
     val totalAttachmentBytes: Long = 0L,
     val attachments: List<BackupAttachment> = emptyList(),
+    val templateCount: Int? = null,
 )
 
 @Serializable
@@ -40,6 +41,8 @@ data class BackupEntry(
     val entryDate: String,
     val createdAt: Long,
     val updatedAt: Long,
+    val pinnedAt: Long? = null,
+    val hidden: Boolean = false,
 )
 
 @Serializable
@@ -61,11 +64,36 @@ data class BackupTheme(
 )
 
 @Serializable
+data class BackupTemplate(
+    val uuid: String,
+    val name: String,
+    val body: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val sortOrder: Int = 0,
+)
+
+@Serializable
+data class BackupSettings(
+    val weekStart: String? = null,
+    val showPromptOfTheDay: Boolean? = null,
+    val showOnThisDay: Boolean? = null,
+    val showStreaks: Boolean? = null,
+    val writingReminderEnabled: Boolean? = null,
+    val writingReminderHour: Int? = null,
+    val writingReminderMinute: Int? = null,
+    val writingReminderDays: List<Int>? = null,
+    val backupReminderEnabled: Boolean? = null,
+)
+
+@Serializable
 data class BackupData(
     val entries: List<BackupEntry>,
     val tags: List<BackupTag>,
     val entryTags: List<BackupEntryTag>,
     val theme: BackupTheme? = null,
+    val templates: List<BackupTemplate> = emptyList(),
+    val settings: BackupSettings? = null,
 )
 
 data class BackupEstimate(

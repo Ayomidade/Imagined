@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- VELORA core foundation -->
+    <!-- Window and splash background referenced by themes.xml -->
     <color name="velora_midnight">#FF101126</color>
-    <color name="velora_purple">#FF713BCE</color>
-    <color name="velora_blue">#FF2878F0</color>
 
-    <!-- VELORA expressive accents -->
-    <color name="velora_coral">#FFFF625E</color>
-    <color name="velora_amber">#FFFFB547</color>
-    <color name="velora_lavender">#FFC7B5FF</color>
-
-    <!-- Legacy aliases mapped to VELORA tokens -->
-    <color name="brand_ink">#FF101126</color>
-    <color name="brand_amber">#FFFFB547</color>
-    <color name="brand_cream">#FFF2F1FA</color>
-    <color name="brand_page">#FFFFFFFF</color>
-    <color name="brand_line_grey">#FF8E8DA8</color>
+    <!-- Quick capture widget (light theme) -->
+    <color name="widget_bg">#FFF6F5FC</color>
+    <color name="widget_stroke">#FFD7D4E6</color>
+    <color name="widget_icon_bg">#FFEAE2FF</color>
+    <color name="widget_icon">#FF5B28B5</color>
+    <color name="widget_text">#FF101126</color>
 </resources>

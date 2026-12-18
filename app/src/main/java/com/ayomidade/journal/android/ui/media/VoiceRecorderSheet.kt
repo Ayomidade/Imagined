@@ -55,6 +55,8 @@ import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.RecordingState
 import com.ayomidade.journal.android.media.VoiceNoteRecorderController
 import com.ayomidade.journal.android.media.formatMediaDuration
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
+import com.ayomidade.journal.android.ui.security.secureModalBottomSheetProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -128,6 +130,7 @@ fun VoiceRecorderSheet(
             }
         },
         sheetState = sheetState,
+        properties = secureModalBottomSheetProperties(),
     ) {
         Column(
             modifier = Modifier
@@ -285,6 +288,7 @@ fun MicPermissionRationaleDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.media_mic_permission_title)) },
         text = { Text(stringResource(R.string.media_mic_permission_message)) },
         confirmButton = {
@@ -315,6 +319,7 @@ fun MicPermissionDeniedDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.media_mic_permission_title)) },
         text = { Text(stringResource(R.string.media_mic_permission_denied_message)) },
         confirmButton = {

@@ -4,6 +4,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.ayomidade.journal.android.model.AttachmentState
 import com.ayomidade.journal.android.model.AttachmentType
+import com.ayomidade.journal.android.model.EntryVisibilityFilter
 import com.ayomidade.journal.android.model.SearchCursor
 import com.ayomidade.journal.android.model.SearchFilters
 import com.ayomidade.journal.android.model.SearchSort
@@ -27,10 +28,17 @@ internal object SearchQueryBuilder {
         sort: SearchSort,
         cursor: SearchCursor?,
         limitPlusOne: Int,
+        visibility: EntryVisibilityFilter = EntryVisibilityFilter.VISIBLE_ONLY,
     ): BuiltSearchQueries {
         val fromClause = StringBuilder("FROM entries e")
         val whereParts = mutableListOf<String>()
         val baseArgs = mutableListOf<Any>()
+
+        when (visibility) {
+            EntryVisibilityFilter.VISIBLE_ONLY -> whereParts.add("e.hidden = 0")
+            EntryVisibilityFilter.HIDDEN_ONLY -> whereParts.add("e.hidden = 1")
+            EntryVisibilityFilter.ALL -> Unit
+        }
 
         if (ftsQuery != null) {
             fromClause.append(" INNER JOIN entries_fts ON e.id = entries_fts.rowid")

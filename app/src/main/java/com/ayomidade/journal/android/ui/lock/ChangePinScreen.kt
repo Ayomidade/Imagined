@@ -1,5 +1,6 @@
 package com.ayomidade.journal.android.ui.lock
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,8 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,9 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.security.LockoutPolicy
+import com.ayomidade.journal.android.security.PinCheckResult
 import com.ayomidade.journal.android.security.PinHasher
 import com.ayomidade.journal.android.ui.components.PinDotsIndicator
 import com.ayomidade.journal.android.ui.components.PinKeypad
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class ChangePinStep {
@@ -49,11 +55,19 @@ private enum class ChangePinStep {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangePinScreen(
-    onVerifyCurrentPin: suspend (CharArray) -> Boolean,
+    onVerifyCurrentPin: suspend (CharArray) -> PinCheckResult,
     onSaveNewPin: suspend (CharArray) -> Unit,
     onBack: () -> Unit,
     onSuccess: () -> Unit,
     modifier: Modifier = Modifier,
+    onCheckMatchesOtherPin: (suspend (CharArray) -> Boolean)? = null,
+    @StringRes matchesOtherPinErrorRes: Int = R.string.change_pin_matches_vault_error,
+    @StringRes screenTitleRes: Int = R.string.settings_change_pin_title,
+    @StringRes currentTitleRes: Int = R.string.change_pin_current_title,
+    @StringRes currentSubtitleRes: Int = R.string.change_pin_current_subtitle,
+    @StringRes newTitleRes: Int = R.string.change_pin_new_title,
+    @StringRes newSubtitleRes: Int = R.string.change_pin_new_subtitle,
+    @StringRes savingLabelRes: Int = R.string.pin_setup_saving,
 ) {
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(ChangePinStep.VERIFY_CURRENT) }
@@ -61,11 +75,22 @@ fun ChangePinScreen(
     var proposedPin by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
     var errorRes by remember { mutableStateOf<Int?>(null) }
+    var failedAttempts by remember { mutableIntStateOf(0) }
+    var lockoutRemainingMs by remember { mutableLongStateOf(0L) }
     var shakeTrigger by remember { mutableIntStateOf(0) }
     var isBusy by remember { mutableStateOf(false) }
 
+    val isLockedOut = step == ChangePinStep.VERIFY_CURRENT && lockoutRemainingMs > 0L
+
+    LaunchedEffect(isLockedOut) {
+        while (lockoutRemainingMs > 0L) {
+            delay(500L)
+            lockoutRemainingMs = (lockoutRemainingMs - 500L).coerceAtLeast(0L)
+        }
+    }
+
     fun handleDigit(digit: Char) {
-        if (isBusy || input.length >= PinHasher.PIN_LENGTH) return
+        if (isBusy || isLockedOut || input.length >= PinHasher.PIN_LENGTH) return
         errorRes = null
         val next = input + digit
         input = next
@@ -76,20 +101,33 @@ fun ChangePinScreen(
                 isBusy = true
                 val chars = next.toCharArray()
                 scope.launch {
-                    val ok = try {
+                    val result = try {
                         onVerifyCurrentPin(chars)
                     } finally {
                         chars.fill('\u0000')
                     }
                     isBusy = false
-                    if (ok) {
-                        currentPinVerified = next
-                        input = ""
-                        step = ChangePinStep.ENTER_NEW
-                    } else {
-                        input = ""
-                        errorRes = R.string.lock_wrong_pin
-                        shakeTrigger += 1
+                    when (result) {
+                        PinCheckResult.Success -> {
+                            currentPinVerified = next
+                            failedAttempts = 0
+                            lockoutRemainingMs = 0L
+                            input = ""
+                            step = ChangePinStep.ENTER_NEW
+                        }
+                        is PinCheckResult.Wrong -> {
+                            input = ""
+                            failedAttempts = result.failedAttempts
+                            lockoutRemainingMs = result.lockoutRemainingMs
+                            errorRes = if (result.lockoutRemainingMs == 0L) R.string.lock_wrong_pin else null
+                            shakeTrigger += 1
+                        }
+                        is PinCheckResult.LockedOut -> {
+                            input = ""
+                            lockoutRemainingMs = result.lockoutRemainingMs
+                            errorRes = null
+                            shakeTrigger += 1
+                        }
                     }
                 }
             }
@@ -98,6 +136,26 @@ fun ChangePinScreen(
                     input = ""
                     errorRes = R.string.change_pin_same_error
                     shakeTrigger += 1
+                } else if (onCheckMatchesOtherPin != null) {
+                    isBusy = true
+                    val chars = next.toCharArray()
+                    scope.launch {
+                        val matchesOther = try {
+                            onCheckMatchesOtherPin(chars)
+                        } finally {
+                            chars.fill('\u0000')
+                        }
+                        isBusy = false
+                        if (matchesOther) {
+                            input = ""
+                            errorRes = matchesOtherPinErrorRes
+                            shakeTrigger += 1
+                        } else {
+                            proposedPin = next
+                            input = ""
+                            step = ChangePinStep.CONFIRM_NEW
+                        }
+                    }
                 } else {
                     proposedPin = next
                     input = ""
@@ -109,12 +167,25 @@ fun ChangePinScreen(
                     isBusy = true
                     val chars = next.toCharArray()
                     scope.launch {
-                        try {
+                        val saved = try {
                             onSaveNewPin(chars)
-                            onSuccess()
+                            true
+                        } catch (_: Exception) {
+                            false
                         } finally {
                             chars.fill('\u0000')
                             isBusy = false
+                        }
+                        if (saved) {
+                            currentPinVerified = ""
+                            proposedPin = ""
+                            onSuccess()
+                        } else {
+                            proposedPin = ""
+                            input = ""
+                            step = ChangePinStep.ENTER_NEW
+                            errorRes = matchesOtherPinErrorRes
+                            shakeTrigger += 1
                         }
                     }
                 } else {
@@ -127,13 +198,13 @@ fun ChangePinScreen(
     }
 
     val titleRes = when (step) {
-        ChangePinStep.VERIFY_CURRENT -> R.string.change_pin_current_title
-        ChangePinStep.ENTER_NEW -> R.string.change_pin_new_title
+        ChangePinStep.VERIFY_CURRENT -> if (isLockedOut) R.string.lock_out_title else currentTitleRes
+        ChangePinStep.ENTER_NEW -> newTitleRes
         ChangePinStep.CONFIRM_NEW -> R.string.change_pin_confirm_title
     }
     val subtitleRes = when (step) {
-        ChangePinStep.VERIFY_CURRENT -> R.string.change_pin_current_subtitle
-        ChangePinStep.ENTER_NEW -> R.string.change_pin_new_subtitle
+        ChangePinStep.VERIFY_CURRENT -> currentSubtitleRes
+        ChangePinStep.ENTER_NEW -> newSubtitleRes
         ChangePinStep.CONFIRM_NEW -> R.string.change_pin_confirm_subtitle
     }
 
@@ -143,7 +214,7 @@ fun ChangePinScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_change_pin_title)) },
+                title = { Text(stringResource(screenTitleRes)) },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -174,12 +245,25 @@ fun ChangePinScreen(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(subtitleRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (isLockedOut) {
+                        Text(
+                            text = stringResource(
+                                R.string.lock_out_message,
+                                formatDurationShort(lockoutRemainingMs),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("change_pin_lockout_text"),
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(subtitleRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(24.dp))
                     PinDotsIndicator(
                         enteredLength = input.length,
@@ -200,11 +284,7 @@ fun ChangePinScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = stringResource(
-                                        if (step == ChangePinStep.VERIFY_CURRENT) {
-                                            R.string.lock_checking
-                                        } else {
-                                            R.string.pin_setup_saving
-                                        },
+                                        if (step == ChangePinStep.CONFIRM_NEW) savingLabelRes else R.string.lock_checking,
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -212,12 +292,29 @@ fun ChangePinScreen(
                             }
                         }
                         errorRes != null -> {
-                            Text(
-                                text = stringResource(errorRes!!),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center,
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = stringResource(errorRes!!),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (step == ChangePinStep.VERIFY_CURRENT && errorRes == R.string.lock_wrong_pin) {
+                                    val remaining = LockoutPolicy.attemptsRemainingBeforeLockout(failedAttempts)
+                                    if (remaining in 1..2) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = if (remaining == 1) {
+                                                stringResource(R.string.lock_attempt_one_remaining)
+                                            } else {
+                                                stringResource(R.string.lock_attempts_remaining, remaining)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
                         else -> Spacer(modifier = Modifier.height(20.dp))
                     }
@@ -226,12 +323,12 @@ fun ChangePinScreen(
                     PinKeypad(
                         onDigit = ::handleDigit,
                         onBackspace = {
-                            if (!isBusy && input.isNotEmpty()) {
+                            if (!isBusy && !isLockedOut && input.isNotEmpty()) {
                                 input = input.dropLast(1)
                                 errorRes = null
                             }
                         },
-                        enabled = !isBusy,
+                        enabled = !isBusy && !isLockedOut,
                         keySize = keySize,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = MaterialTheme.colorScheme.onSurface,

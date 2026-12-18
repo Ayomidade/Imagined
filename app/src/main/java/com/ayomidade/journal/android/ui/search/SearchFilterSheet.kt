@@ -54,6 +54,8 @@ import com.ayomidade.journal.android.model.TagWithCount
 import com.ayomidade.journal.android.ui.components.VeloraGradientButton
 import com.ayomidade.journal.android.ui.components.calendarColor
 import com.ayomidade.journal.android.ui.components.icon
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
+import com.ayomidade.journal.android.ui.security.secureModalBottomSheetProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -91,6 +93,7 @@ fun SearchFilterSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = LocalBrandAccents.current.pageSurface,
+        properties = secureModalBottomSheetProperties(),
     ) {
         Column(
             modifier = Modifier
@@ -373,6 +376,7 @@ fun SearchDateRangePickerDialog(
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         confirmButton = {
             TextButton(
                 onClick = {

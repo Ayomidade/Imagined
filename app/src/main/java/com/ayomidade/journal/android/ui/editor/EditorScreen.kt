@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,12 +35,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,13 +95,15 @@ import com.ayomidade.journal.android.ui.components.MoodPicker
 import com.ayomidade.journal.android.ui.components.TagInputSection
 import com.ayomidade.journal.android.ui.components.VeloraGradientButton
 import com.ayomidade.journal.android.ui.detail.DeleteEntryDialog
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
+import com.ayomidade.journal.android.ui.security.securePopupProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     viewModel: EditorViewModel,
@@ -106,12 +120,33 @@ fun EditorScreen(
     onEmptySaveAttempt: () -> Unit,
     onDeleteExisting: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onTogglePinExisting: ((Long) -> Unit)? = null,
+    onManageTemplates: (() -> Unit)? = null,
+    onToggleHiddenExisting: ((Long, Boolean) -> Unit)? = null,
+    isVaultUnlocked: Boolean = false,
+    onVaultLocked: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by voiceNotePlayer.state.collectAsStateWithLifecycle()
     val accents = LocalBrandAccents.current
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showPromptSheet by remember { mutableStateOf(false) }
+    var showTemplateSheet by remember { mutableStateOf(false) }
+
+    val blockedByVaultLock = state.isHidden && !isVaultUnlocked
+    LaunchedEffect(blockedByVaultLock) {
+        if (blockedByVaultLock) {
+            showDatePicker = false
+            showDeleteDialog = false
+            showOverflowMenu = false
+            showPromptSheet = false
+            showTemplateSheet = false
+            viewModel.flushDraftOnLeave()
+            onVaultLocked()
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { messageRes ->
@@ -142,6 +177,7 @@ fun EditorScreen(
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
+            properties = secureDialogProperties(),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -177,6 +213,27 @@ fun EditorScreen(
         )
     }
 
+    if (showPromptSheet) {
+        PromptPickerSheet(
+            onUsePrompt = viewModel::insertPrompt,
+            onDismiss = { showPromptSheet = false },
+        )
+    }
+
+    if (showTemplateSheet) {
+        TemplatePickerSheet(
+            userTemplates = state.templates,
+            onSelectTemplate = viewModel::insertTemplate,
+            onManageTemplates = onManageTemplates,
+            onDismiss = { showTemplateSheet = false },
+        )
+    }
+
+    if (blockedByVaultLock) {
+        Box(modifier = modifier.fillMaxSize().background(accents.pageSurface))
+        return
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = accents.pageSurface,
@@ -197,15 +254,94 @@ fun EditorScreen(
                 },
                 actions = {
                     if (existingId != null) {
-                        IconButton(
-                            onClick = { showDeleteDialog = true },
-                            enabled = !state.isCommitting,
-                            modifier = Modifier.testTag("editor_delete_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = stringResource(R.string.action_delete),
-                            )
+                        Box {
+                            IconButton(
+                                onClick = { showOverflowMenu = true },
+                                enabled = !state.isCommitting,
+                                modifier = Modifier.testTag("editor_more_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = stringResource(R.string.entry_more_actions_cd),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                                properties = securePopupProperties(),
+                            ) {
+                                if (onTogglePinExisting != null && !state.isHidden) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                stringResource(
+                                                    if (state.isPinned) R.string.unpin_action else R.string.pin_action,
+                                                ),
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (state.isPinned) {
+                                                    Icons.Rounded.PushPin
+                                                } else {
+                                                    Icons.Outlined.PushPin
+                                                },
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onTogglePinExisting(existingId)
+                                        },
+                                        modifier = Modifier.testTag("editor_menu_pin"),
+                                    )
+                                }
+                                if (onToggleHiddenExisting != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                stringResource(
+                                                    if (state.isHidden) {
+                                                        R.string.vault_action_move_out
+                                                    } else {
+                                                        R.string.vault_action_move_in
+                                                    },
+                                                ),
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (state.isHidden) {
+                                                    Icons.Outlined.LockOpen
+                                                } else {
+                                                    Icons.Outlined.Lock
+                                                },
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.flushDraftOnLeave()
+                                            onToggleHiddenExisting(existingId, !state.isHidden)
+                                        },
+                                        modifier = Modifier.testTag("editor_menu_vault_toggle"),
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_delete)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showDeleteDialog = true
+                                    },
+                                    modifier = Modifier.testTag("editor_menu_delete"),
+                                )
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -280,7 +416,42 @@ fun EditorScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AssistChip(
+                            onClick = { showPromptSheet = true },
+                            label = { Text(stringResource(R.string.editor_action_prompt)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("editor_prompt_button"),
+                        )
+                        AssistChip(
+                            onClick = { showTemplateSheet = true },
+                            label = { Text(stringResource(R.string.editor_action_template)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Description,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("editor_template_button"),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     val titleStyle = MaterialTheme.typography.headlineMedium.copy(
                         color = MaterialTheme.colorScheme.onSurface,
@@ -298,7 +469,7 @@ fun EditorScreen(
                                 Text(
                                     text = stringResource(R.string.editor_title_placeholder),
                                     style = titleStyle.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                     ),
                                 )
                             }
@@ -340,7 +511,7 @@ fun EditorScreen(
                                 Text(
                                     text = stringResource(R.string.editor_body_placeholder),
                                     style = bodyStyle.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                     ),
                                 )
                             }

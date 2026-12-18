@@ -87,6 +87,7 @@ import com.ayomidade.journal.android.ui.components.VeloraGradientButton
 import com.ayomidade.journal.android.ui.components.VeloraIllustrationKind
 import com.ayomidade.journal.android.ui.detail.EntryDetailPane
 import com.ayomidade.journal.android.ui.media.TimelineAttachmentIndicator
+import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.theme.JournalPreviewBodyStyle
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
@@ -116,6 +117,9 @@ fun CalendarScreen(
     onDeleteEntry: (Long) -> Unit,
     onTagClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onTogglePinEntry: ((Long) -> Unit)? = null,
+    onExportEntry: ((Long) -> Unit)? = null,
+    onToggleHiddenEntry: ((Long, Boolean) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val today = remember { CalendarDate.today() }
@@ -239,6 +243,9 @@ fun CalendarScreen(
                             onEdit = { onEditEntry(selectedEntry.id) },
                             onDelete = { onDeleteEntry(selectedEntry.id) },
                             onTagClick = onTagClick,
+                            onTogglePin = onTogglePinEntry?.let { cb -> { cb(selectedEntry.id) } },
+                            onExport = onExportEntry?.let { cb -> { cb(selectedEntry.id) } },
+                            onToggleHidden = onToggleHiddenEntry?.let { cb -> { hide -> cb(selectedEntry.id, hide) } },
                         )
                     }
                 } else {
@@ -816,6 +823,7 @@ private fun MonthYearPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = secureDialogProperties(),
         title = { Text(stringResource(R.string.calendar_picker_title)) },
         text = {
             Column(

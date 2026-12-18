@@ -12,14 +12,18 @@ import kotlinx.coroutines.flow.Flow
 interface EntryDao {
 
     @Transaction
-    @Query("SELECT * FROM entries ORDER BY entryDate DESC, createdAt DESC, id DESC")
+    @Query("SELECT * FROM entries WHERE hidden = 0 ORDER BY entryDate DESC, createdAt DESC, id DESC")
     fun observeAllWithTags(): Flow<List<EntryWithTags>>
 
-    @Query("SELECT COUNT(*) FROM entries")
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0")
     fun observeEntryCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM entries")
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0")
     suspend fun countEntries(): Int
+
+    /** Unfiltered total entry count for encrypted backup size estimates and restore results. */
+    @Query("SELECT COUNT(*) FROM entries")
+    suspend fun countAllEntries(): Int
 
     @Transaction
     @Query("SELECT * FROM entries WHERE id = :entryId LIMIT 1")
@@ -55,8 +59,22 @@ interface EntryDao {
     @Query("DELETE FROM entries")
     suspend fun deleteAllEntries()
 
-    // Tags
-    @Query("SELECT * FROM tags ORDER BY normalizedName ASC")
+    // Tags (hide tags attached exclusively to hidden entries; preserve zero-entry tags)
+    @Query(
+        """
+        SELECT t.* FROM tags t
+        WHERE NOT EXISTS (
+            SELECT 1 FROM entry_tags et2
+            INNER JOIN entries e2 ON e2.id = et2.entryId
+            WHERE et2.tagId = t.id AND e2.hidden = 1
+        ) OR EXISTS (
+            SELECT 1 FROM entry_tags et3
+            INNER JOIN entries e3 ON e3.id = et3.entryId
+            WHERE et3.tagId = t.id AND e3.hidden = 0
+        )
+        ORDER BY t.normalizedName ASC
+        """,
+    )
     fun observeAllTags(): Flow<List<TagEntity>>
 
     @Query("SELECT * FROM tags ORDER BY normalizedName ASC, id ASC")
@@ -110,7 +128,7 @@ interface EntryDao {
         """
         SELECT entries.* FROM entries
         INNER JOIN entries_fts ON entries.id = entries_fts.rowid
-        WHERE entries_fts MATCH :ftsQuery
+        WHERE entries.hidden = 0 AND entries_fts MATCH :ftsQuery
         ORDER BY entries.entryDate DESC, entries.createdAt DESC, entries.id DESC
         """,
     )
@@ -123,7 +141,7 @@ interface EntryDao {
                COUNT(*) AS entryCount,
                AVG(CASE WHEN mood BETWEEN 1 AND 5 THEN mood END) AS averageMood
         FROM entries
-        WHERE entryDate >= :startDate AND entryDate <= :endDate
+        WHERE hidden = 0 AND entryDate >= :startDate AND entryDate <= :endDate
         GROUP BY entryDate
         ORDER BY entryDate ASC
         """,
@@ -139,7 +157,7 @@ interface EntryDao {
                COUNT(*) AS entryCount,
                AVG(CASE WHEN mood BETWEEN 1 AND 5 THEN mood END) AS averageMood
         FROM entries
-        WHERE entryDate >= :startDate AND entryDate <= :endDate
+        WHERE hidden = 0 AND entryDate >= :startDate AND entryDate <= :endDate
         GROUP BY entryDate
         ORDER BY entryDate ASC
         """,
@@ -153,7 +171,7 @@ interface EntryDao {
     @Query(
         """
         SELECT * FROM entries
-        WHERE entryDate = :entryDate
+        WHERE hidden = 0 AND entryDate = :entryDate
         ORDER BY createdAt DESC, id DESC
         """,
     )
@@ -163,7 +181,30 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE id IN (:entryIds)")
     suspend fun getEntriesWithTagsByIds(entryIds: List<Long>): List<EntryWithTags>
 
-    // Tag management
+    // Tag management (exclude hidden entries from counts; hide hidden-only tags)
+    @Query(
+        """
+        SELECT t.id, t.uuid, t.name, t.normalizedName,
+               COUNT(e.id) AS entryCount
+        FROM tags t
+        LEFT JOIN entry_tags et ON t.id = et.tagId
+        LEFT JOIN entries e ON e.id = et.entryId AND e.hidden = 0
+        WHERE NOT EXISTS (
+            SELECT 1 FROM entry_tags et2
+            INNER JOIN entries e2 ON e2.id = et2.entryId
+            WHERE et2.tagId = t.id AND e2.hidden = 1
+        ) OR EXISTS (
+            SELECT 1 FROM entry_tags et3
+            INNER JOIN entries e3 ON e3.id = et3.entryId
+            WHERE et3.tagId = t.id AND e3.hidden = 0
+        )
+        GROUP BY t.id
+        ORDER BY t.normalizedName ASC
+        """,
+    )
+    fun observeTagsWithCounts(): Flow<List<com.ayomidade.journal.android.model.TagWithCount>>
+
+    /** Unfiltered tag list with counts across visible and hidden entries (for unlocked vault export). */
     @Query(
         """
         SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(et.entryId) AS entryCount
@@ -173,13 +214,14 @@ interface EntryDao {
         ORDER BY t.normalizedName ASC
         """,
     )
-    fun observeTagsWithCounts(): Flow<List<com.ayomidade.journal.android.model.TagWithCount>>
+    fun observeAllTagsWithCounts(): Flow<List<com.ayomidade.journal.android.model.TagWithCount>>
 
     @Query(
         """
-        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(et.entryId) AS entryCount
+        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(e.id) AS entryCount
         FROM tags t
         LEFT JOIN entry_tags et ON t.id = et.tagId
+        LEFT JOIN entries e ON e.id = et.entryId AND e.hidden = 0
         WHERE t.id = :tagId
         GROUP BY t.id
         LIMIT 1
@@ -221,4 +263,116 @@ interface EntryDao {
 
     @androidx.room.RawQuery
     suspend fun rawCountEntries(query: androidx.sqlite.db.SupportSQLiteQuery): Int
+
+    // Pinned entries
+    @Transaction
+    @Query("SELECT * FROM entries WHERE hidden = 0 AND pinnedAt IS NOT NULL ORDER BY pinnedAt DESC, id DESC")
+    fun observePinnedWithTags(): Flow<List<EntryWithTags>>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND pinnedAt IS NOT NULL")
+    suspend fun countPinned(): Int
+
+    @Query("UPDATE entries SET pinnedAt = :pinnedAt, updatedAt = :updatedAt WHERE id = :entryId")
+    suspend fun updatePinnedAt(entryId: Long, pinnedAt: Long?, updatedAt: Long)
+
+    // Private vault queries (only consumed by the unlocked Vault screen or vault wipe)
+    @Transaction
+    @Query("SELECT * FROM entries WHERE hidden = 1 ORDER BY entryDate DESC, createdAt DESC, id DESC")
+    fun observeHiddenWithTags(): Flow<List<EntryWithTags>>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 1")
+    fun observeHiddenEntryCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 1")
+    suspend fun countHiddenEntries(): Int
+
+    @Query("SELECT id FROM entries WHERE hidden = 1")
+    suspend fun getHiddenEntryIdsOnce(): List<Long>
+
+    @Query("UPDATE entries SET hidden = :hidden, pinnedAt = :pinnedAt, updatedAt = :updatedAt WHERE id = :entryId")
+    suspend fun updateHidden(entryId: Long, hidden: Boolean, pinnedAt: Long?, updatedAt: Long)
+
+    @Query("DELETE FROM entries WHERE id IN (:entryIds)")
+    suspend fun deleteEntriesByIds(entryIds: List<Long>)
+
+    @Query("DELETE FROM entries_fts WHERE rowid IN (:entryIds)")
+    suspend fun deleteFtsByEntryIds(entryIds: List<Long>)
+
+    // On this day and reminder metadata
+    @Query("SELECT MIN(entryDate) FROM entries WHERE hidden = 0")
+    fun observeEarliestEntryDate(): Flow<String?>
+
+    @Query("SELECT MIN(entryDate) FROM entries WHERE hidden = 0")
+    suspend fun getEarliestEntryDateOnce(): String?
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE hidden = 0 AND entryDate IN (:dates)
+        ORDER BY entryDate DESC, createdAt DESC, id DESC
+        """,
+    )
+    fun observeEntriesForDates(dates: List<String>): Flow<List<EntryWithTags>>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM entries
+        WHERE hidden = 0 AND entryDate IN (:dates)
+        ORDER BY entryDate DESC, createdAt DESC, id DESC
+        """,
+    )
+    suspend fun getEntriesForDatesOnce(dates: List<String>): List<EntryWithTags>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE hidden = 0 AND entryDate = :entryDate")
+    suspend fun countEntriesForDate(entryDate: String): Int
+
+    // Insights aggregates (covered by entryDate/mood and entry_tags indexes)
+    @Query("SELECT COUNT(*) AS entryCount, MAX(updatedAt) AS maxUpdatedAt FROM entries WHERE hidden = 0")
+    fun observeInsightsRevision(): Flow<com.ayomidade.journal.android.model.InsightsRevision>
+
+    @Query(
+        """
+        SELECT entryDate,
+               COUNT(*) AS entryCount,
+               SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN mood ELSE 0 END) AS moodSum,
+               SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN 1 ELSE 0 END) AS moodCount
+        FROM entries
+        WHERE hidden = 0
+        GROUP BY entryDate
+        ORDER BY entryDate ASC
+        """,
+    )
+    suspend fun getInsightsDayAggregatesOnce(): List<com.ayomidade.journal.android.model.InsightsDayAggregate>
+
+    @Query(
+        """
+        SELECT mood, COUNT(*) AS count
+        FROM entries
+        WHERE hidden = 0 AND mood BETWEEN 1 AND 5
+        GROUP BY mood
+        ORDER BY mood ASC
+        """,
+    )
+    suspend fun getMoodCountsOnce(): List<com.ayomidade.journal.android.model.MoodCountRow>
+
+    @Query(
+        """
+        SELECT t.id, t.uuid, t.name, t.normalizedName, COUNT(e.id) AS entryCount
+        FROM tags t
+        INNER JOIN entry_tags et ON t.id = et.tagId
+        INNER JOIN entries e ON e.id = et.entryId AND e.hidden = 0
+        GROUP BY t.id
+        ORDER BY entryCount DESC, t.normalizedName ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getTopTagsOnce(limit: Int): List<com.ayomidade.journal.android.model.TagWithCount>
+
+    @Query("SELECT id, title, body FROM entries WHERE hidden = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getEntryTextBatchAfterId(
+        afterId: Long,
+        limit: Int,
+    ): List<com.ayomidade.journal.android.model.EntryTextSlice>
 }

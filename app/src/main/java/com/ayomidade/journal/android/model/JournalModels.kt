@@ -10,7 +10,11 @@ data class JournalEntry(
     val tags: List<String>,
     val createdAt: Long,
     val updatedAt: Long,
-)
+    val pinnedAt: Long? = null,
+    val hidden: Boolean = false,
+) {
+    val isPinned: Boolean get() = pinnedAt != null
+}
 
 data class DayGroup(
     val date: CalendarDate,
@@ -33,8 +37,16 @@ data class Draft(
 
     companion object {
         const val NEW_ENTRY_KEY = 0L
-        fun keyFor(entryId: Long?): Long = entryId ?: NEW_ENTRY_KEY
+        const val NEW_VAULT_ENTRY_KEY = -1L
+        fun keyFor(entryId: Long?, isVault: Boolean = false): Long =
+            entryId ?: if (isVault) NEW_VAULT_ENTRY_KEY else NEW_ENTRY_KEY
     }
+}
+
+enum class EntryVisibilityFilter {
+    VISIBLE_ONLY,
+    HIDDEN_ONLY,
+    ALL,
 }
 
 enum class AttachmentType(val storageValue: String) {
@@ -126,7 +138,26 @@ data class UserSettings(
     val backupReminderDismissedUntil: Long = 0L,
     val safetySnapshotAt: Long? = null,
     val safetySnapshotEntryCount: Int = 0,
-)
+    val showPromptOfTheDay: Boolean = true,
+    val showOnThisDay: Boolean = true,
+    val showStreaks: Boolean = true,
+    val writingReminderEnabled: Boolean = false,
+    val writingReminderHour: Int = 20,
+    val writingReminderMinute: Int = 0,
+    /** ISO day-of-week values: 1 = Monday through 7 = Sunday. */
+    val writingReminderDays: Set<Int> = DEFAULT_REMINDER_DAYS,
+    val backupReminderEnabled: Boolean = false,
+    /** Local-only ISO yyyy-MM-dd when an entry exists for today, so alarms never unlock Room. */
+    val writtenTodayDateIso: String? = null,
+    /** Local-only cached total entry count for offline backup-reminder alarm evaluation. */
+    val cachedEntryCount: Int = 0,
+    /** Local-only ISO yyyy-MM-dd when the last backup-reminder notification was posted. */
+    val lastBackupNotificationDateIso: String? = null,
+) {
+    companion object {
+        val DEFAULT_REMINDER_DAYS: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)
+    }
+}
 
 data class CalendarDaySummary(
     val entryDate: String,
@@ -234,4 +265,102 @@ data class DeletedEntrySnapshot(
     val createdAt: Long,
     val updatedAt: Long,
     val attachmentUuids: List<String> = emptyList(),
+    val pinnedAt: Long? = null,
+    val hidden: Boolean = false,
+)
+
+sealed interface PinToggleResult {
+    data object Pinned : PinToggleResult
+    data class Unpinned(val previousPinnedAt: Long) : PinToggleResult
+    data object LimitReached : PinToggleResult
+    data object NotFound : PinToggleResult
+}
+
+data class JournalTemplate(
+    val id: Long,
+    val uuid: String,
+    val name: String,
+    val body: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val sortOrder: Int,
+)
+
+data class EntryTextSlice(
+    val id: Long,
+    val title: String,
+    val body: String,
+)
+
+data class InsightsDayAggregate(
+    val entryDate: String,
+    val entryCount: Int,
+    val moodSum: Int,
+    val moodCount: Int,
+) {
+    val averageMood: Double?
+        get() = if (moodCount > 0) moodSum.toDouble() / moodCount.toDouble() else null
+}
+
+data class MoodCountRow(
+    val mood: Int,
+    val count: Int,
+)
+
+data class InsightsRevision(
+    val entryCount: Int = 0,
+    val maxUpdatedAt: Long? = null,
+)
+
+enum class MoodTrendRange {
+    LAST_7_DAYS,
+    LAST_30_DAYS,
+    LAST_12_MONTHS,
+}
+
+data class MoodTrendPoint(
+    val label: String,
+    val fullLabel: String,
+    /** Average mood in 1.0..5.0, or null when no mood was recorded in this bucket. */
+    val averageMood: Double?,
+    val moodCount: Int,
+)
+
+data class WeekdayCount(
+    /** ISO day of week: 1 = Monday through 7 = Sunday. */
+    val dayOfWeekIso: Int,
+    val count: Int,
+)
+
+data class StreakSummary(
+    val current: Int = 0,
+    val longest: Int = 0,
+)
+
+data class InsightsData(
+    val streaks: StreakSummary = StreakSummary(),
+    val thisWeekCount: Int = 0,
+    val thisMonthCount: Int = 0,
+    val allTimeCount: Int = 0,
+    val totalWords: Long = 0L,
+    val moodTrend7Days: List<MoodTrendPoint> = emptyList(),
+    val moodTrend30Days: List<MoodTrendPoint> = emptyList(),
+    val moodTrend12Months: List<MoodTrendPoint> = emptyList(),
+    val moodCounts: Map<Mood, Int> = emptyMap(),
+    val weekdayCounts: List<WeekdayCount> = emptyList(),
+    val topTags: List<TagWithCount> = emptyList(),
+) {
+    fun trendFor(range: MoodTrendRange): List<MoodTrendPoint> = when (range) {
+        MoodTrendRange.LAST_7_DAYS -> moodTrend7Days
+        MoodTrendRange.LAST_30_DAYS -> moodTrend30Days
+        MoodTrendRange.LAST_12_MONTHS -> moodTrend12Months
+    }
+}
+
+data class TimelineInsightsPreview(
+    val currentStreak: Int = 0,
+    val longestStreak: Int = 0,
+    val thisWeekCount: Int = 0,
+    val thisMonthCount: Int = 0,
+    val allTimeCount: Int = 0,
 )

@@ -88,9 +88,6 @@ val VeloraDarkColorScheme = darkColorScheme(
     inversePrimary = VeloraPurple,
 )
 
-val AyomidadeLightColorScheme = VeloraLightColorScheme
-val AyomidadeDarkColorScheme = VeloraDarkColorScheme
-
 @Immutable
 data class BrandAccents(
     val accentRibbon: Color,
@@ -207,17 +204,4 @@ fun VeloraTheme(
             content = content,
         )
     }
-}
-
-@Composable
-fun AyomidadeTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    VeloraTheme(
-        darkTheme = darkTheme,
-        dynamicColor = dynamicColor,
-        content = content,
-    )
 }

@@ -5,9 +5,12 @@ import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.CalendarDaySummary
 import com.ayomidade.journal.android.model.DeletedEntrySnapshot
 import com.ayomidade.journal.android.model.Draft
+import com.ayomidade.journal.android.model.EntryVisibilityFilter
 import com.ayomidade.journal.android.model.JournalEntry
 import com.ayomidade.journal.android.model.JournalYearMonth
+import com.ayomidade.journal.android.insights.OnThisDayMatcher
 import com.ayomidade.journal.android.model.Mood
+import com.ayomidade.journal.android.model.PinToggleResult
 import com.ayomidade.journal.android.model.SearchCursor
 import com.ayomidade.journal.android.model.SearchFilters
 import com.ayomidade.journal.android.model.SearchPage
@@ -16,7 +19,11 @@ import com.ayomidade.journal.android.model.TagRenameResult
 import com.ayomidade.journal.android.model.TagWithCount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -25,6 +32,7 @@ class JournalRepository(
     private val database: JournalDatabase,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val onAttachmentsPurged: suspend (List<String>) -> Unit = {},
+    private val onEntriesChanged: suspend () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val entryDao: EntryDao = database.entryDao()
@@ -34,7 +42,44 @@ class JournalRepository(
     fun observeEntries(): Flow<List<JournalEntry>> =
         entryDao.observeAllWithTags().map { list -> list.map { it.toDomain() } }
 
+    fun observePinnedEntries(): Flow<List<JournalEntry>> =
+        entryDao.observePinnedWithTags().map { list -> list.map { it.toDomain() } }
+
+    fun observeHiddenEntries(): Flow<List<JournalEntry>> =
+        entryDao.observeHiddenWithTags().map { list -> list.map { it.toDomain() } }
+
+    fun observeHiddenEntryCount(): Flow<Int> = entryDao.observeHiddenEntryCount()
+
+    suspend fun countHiddenEntries(): Int = withContext(ioDispatcher) { entryDao.countHiddenEntries() }
+
     fun observeEntryCount(): Flow<Int> = entryDao.observeEntryCount()
+
+    suspend fun countEntries(): Int = withContext(ioDispatcher) { entryDao.countEntries() }
+
+    suspend fun countEntriesForDate(date: CalendarDate): Int =
+        withContext(ioDispatcher) { entryDao.countEntriesForDate(date.toIsoString()) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeOnThisDay(today: CalendarDate): Flow<List<JournalEntry>> =
+        entryDao.observeEarliestEntryDate()
+            .distinctUntilChanged()
+            .flatMapLatest { earliestIso ->
+                val earliest = CalendarDate.parseOrNull(earliestIso) ?: return@flatMapLatest flowOf(emptyList())
+                val dates = OnThisDayMatcher.candidateDatesFor(today, earliest.year)
+                if (dates.isEmpty()) {
+                    flowOf(emptyList())
+                } else {
+                    entryDao.observeEntriesForDates(dates).map { list -> list.map { it.toDomain() } }
+                }
+            }
+
+    suspend fun getOnThisDay(today: CalendarDate): List<JournalEntry> = withContext(ioDispatcher) {
+        val earliestIso = entryDao.getEarliestEntryDateOnce() ?: return@withContext emptyList()
+        val earliest = CalendarDate.parseOrNull(earliestIso) ?: return@withContext emptyList()
+        val dates = OnThisDayMatcher.candidateDatesFor(today, earliest.year)
+        if (dates.isEmpty()) return@withContext emptyList()
+        entryDao.getEntriesForDatesOnce(dates).map { it.toDomain() }
+    }
 
     fun observeEntry(entryId: Long): Flow<JournalEntry?> =
         entryDao.observeByIdWithTags(entryId).map { it?.toDomain() }
@@ -47,6 +92,9 @@ class JournalRepository(
 
     fun observeTagsWithCounts(): Flow<List<TagWithCount>> =
         entryDao.observeTagsWithCounts()
+
+    fun observeAllTagsWithCounts(): Flow<List<TagWithCount>> =
+        entryDao.observeAllTagsWithCounts()
 
     fun observeMonthSummaries(month: JournalYearMonth): Flow<Map<String, CalendarDaySummary>> =
         entryDao.observeMonthSummaries(
@@ -68,8 +116,8 @@ class JournalRepository(
     fun observeLatestDraft(): Flow<Draft?> =
         draftDao.observeLatestDraft().map { it?.toDomain() }
 
-    suspend fun getDraft(entryId: Long?): Draft? =
-        draftDao.getByKey(Draft.keyFor(entryId))?.toDomain()
+    suspend fun getDraft(entryId: Long?, isVaultNew: Boolean = false): Draft? =
+        draftDao.getByKey(Draft.keyFor(entryId, isVaultNew))?.toDomain()
 
     suspend fun saveDraft(
         entryId: Long?,
@@ -78,10 +126,11 @@ class JournalRepository(
         mood: Mood,
         entryDate: CalendarDate,
         tags: List<String>,
+        isVaultNew: Boolean = false,
     ) {
         val cleanedTags = normalizeTagList(tags)
         val draft = DraftEntity(
-            key = Draft.keyFor(entryId),
+            key = Draft.keyFor(entryId, isVaultNew),
             entryId = entryId,
             title = title,
             body = body,
@@ -93,8 +142,8 @@ class JournalRepository(
         draftDao.upsert(draft)
     }
 
-    suspend fun deleteDraft(entryId: Long?) {
-        val key = Draft.keyFor(entryId)
+    suspend fun deleteDraft(entryId: Long?, isVaultNew: Boolean = false) {
+        val key = Draft.keyFor(entryId, isVaultNew)
         val uuidsToPurge = database.withTransaction {
             val uuids = attachmentDao.getAllForDraftOnce(key).map { it.uuid }
             attachmentDao.deleteAllForDraft(key)
@@ -112,11 +161,13 @@ class JournalRepository(
         mood: Mood,
         entryDate: CalendarDate,
         tags: List<String>,
+        hidden: Boolean = false,
     ): Long = database.withTransaction {
         val now = clockMillis()
         val trimmedTitle = title.trim()
         val trimmedBody = body.trimEnd()
         val cleanedTags = normalizeTagList(tags)
+        val draftKey = Draft.keyFor(null, isVault = hidden)
 
         val entity = EntryEntity(
             title = trimmedTitle,
@@ -125,14 +176,15 @@ class JournalRepository(
             entryDate = entryDate.toIsoString(),
             createdAt = now,
             updatedAt = now,
+            hidden = hidden,
         )
         val id = entryDao.insertEntry(entity)
         val storedTagNames = replaceTagsInternal(id, cleanedTags)
         syncFtsInternal(id, trimmedTitle, trimmedBody, storedTagNames)
-        attachmentDao.transferDraftToEntry(Draft.NEW_ENTRY_KEY, id)
-        draftDao.deleteByKey(Draft.NEW_ENTRY_KEY)
+        attachmentDao.transferDraftToEntry(draftKey, id)
+        draftDao.deleteByKey(draftKey)
         id
-    }
+    }.also { onEntriesChanged() }
 
     suspend fun updateEntry(
         entryId: Long,
@@ -141,24 +193,104 @@ class JournalRepository(
         mood: Mood,
         entryDate: CalendarDate,
         tags: List<String>,
-    ) = database.withTransaction {
-        val existing = entryDao.getByIdWithTags(entryId) ?: return@withTransaction
-        val trimmedTitle = title.trim()
-        val trimmedBody = body.trimEnd()
-        val cleanedTags = normalizeTagList(tags)
+    ) {
+        val didUpdate = database.withTransaction {
+            val existing = entryDao.getByIdWithTags(entryId) ?: return@withTransaction false
+            val trimmedTitle = title.trim()
+            val trimmedBody = body.trimEnd()
+            val cleanedTags = normalizeTagList(tags)
 
-        val updated = existing.entry.copy(
-            title = trimmedTitle,
-            body = trimmedBody,
-            mood = mood.value,
-            entryDate = entryDate.toIsoString(),
-            updatedAt = clockMillis(),
-        )
-        entryDao.updateEntry(updated)
-        val storedTagNames = replaceTagsInternal(entryId, cleanedTags)
-        syncFtsInternal(entryId, trimmedTitle, trimmedBody, storedTagNames)
-        attachmentDao.transferDraftToEntry(entryId, entryId)
-        draftDao.deleteByKey(entryId)
+            val updated = existing.entry.copy(
+                title = trimmedTitle,
+                body = trimmedBody,
+                mood = mood.value,
+                entryDate = entryDate.toIsoString(),
+                updatedAt = clockMillis(),
+            )
+            entryDao.updateEntry(updated)
+            val storedTagNames = replaceTagsInternal(entryId, cleanedTags)
+            syncFtsInternal(entryId, trimmedTitle, trimmedBody, storedTagNames)
+            attachmentDao.transferDraftToEntry(entryId, entryId)
+            draftDao.deleteByKey(entryId)
+            true
+        }
+        if (didUpdate) {
+            onEntriesChanged()
+        }
+    }
+
+    suspend fun togglePin(entryId: Long): PinToggleResult = database.withTransaction {
+        val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction PinToggleResult.NotFound
+        if (existing.hidden) return@withTransaction PinToggleResult.NotFound
+        val now = clockMillis()
+        val previous = existing.pinnedAt
+        if (previous != null) {
+            entryDao.updatePinnedAt(entryId, null, now)
+            PinToggleResult.Unpinned(previousPinnedAt = previous)
+        } else {
+            if (entryDao.countPinned() >= MAX_PINNED_ENTRIES) {
+                return@withTransaction PinToggleResult.LimitReached
+            }
+            entryDao.updatePinnedAt(entryId, now, now)
+            PinToggleResult.Pinned
+        }
+    }
+
+    suspend fun setPinnedAt(entryId: Long, pinnedAt: Long?): Boolean = database.withTransaction {
+        val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction false
+        if (existing.hidden) return@withTransaction false
+        if (pinnedAt != null && existing.pinnedAt == null && entryDao.countPinned() >= MAX_PINNED_ENTRIES) {
+            return@withTransaction false
+        }
+        entryDao.updatePinnedAt(entryId, pinnedAt, clockMillis())
+        true
+    }
+
+    /** Moves an entry into or out of the private vault. Moving in clears any pin slot. */
+    suspend fun setEntryHidden(entryId: Long, hidden: Boolean): Boolean = withContext(ioDispatcher) {
+        val updated = database.withTransaction {
+            val existing = entryDao.getByIdWithTags(entryId)?.entry ?: return@withTransaction false
+            val nextPinnedAt = if (hidden) null else existing.pinnedAt
+            entryDao.updateHidden(entryId, hidden, nextPinnedAt, clockMillis())
+            true
+        }
+        if (updated) {
+            onEntriesChanged()
+        }
+        updated
+    }
+
+    /** Permanently deletes all hidden entries, their drafts, FTS rows, and attachment files. */
+    suspend fun deleteAllHiddenEntries(): Int = withContext(ioDispatcher) {
+        val (deletedCount, uuidsToPurge) = database.withTransaction {
+            val hiddenIds = entryDao.getHiddenEntryIdsOnce()
+            val uuids = LinkedHashSet<String>()
+            attachmentDao.getAllForDraftOnce(Draft.NEW_VAULT_ENTRY_KEY).forEach { uuids.add(it.uuid) }
+            attachmentDao.deleteAllForDraft(Draft.NEW_VAULT_ENTRY_KEY)
+            draftDao.deleteByKey(Draft.NEW_VAULT_ENTRY_KEY)
+            if (hiddenIds.isNotEmpty()) {
+                hiddenIds.chunked(SQL_BATCH_SIZE).forEach { batch ->
+                    attachmentDao.getAllForEntries(batch).forEach { uuids.add(it.uuid) }
+                    for (id in batch) {
+                        attachmentDao.getAllForDraftOnce(id).forEach { uuids.add(it.uuid) }
+                        attachmentDao.deleteAllForDraft(id)
+                        draftDao.deleteByKey(id)
+                    }
+                    attachmentDao.deleteAllForEntries(batch)
+                    draftDao.deleteByEntryIds(batch)
+                    entryDao.deleteFtsByEntryIds(batch)
+                    entryDao.deleteEntriesByIds(batch)
+                }
+            }
+            hiddenIds.size to uuids.toList()
+        }
+        if (uuidsToPurge.isNotEmpty()) {
+            onAttachmentsPurged(uuidsToPurge)
+        }
+        if (deletedCount > 0) {
+            onEntriesChanged()
+        }
+        deletedCount
     }
 
     suspend fun deleteEntry(entryId: Long): DeletedEntrySnapshot? {
@@ -177,6 +309,8 @@ class JournalRepository(
                 createdAt = existing.entry.createdAt,
                 updatedAt = existing.entry.updatedAt,
                 attachmentUuids = activeAttachmentUuids,
+                pinnedAt = existing.entry.pinnedAt,
+                hidden = existing.entry.hidden,
             )
             if (activeAttachmentUuids.isNotEmpty()) {
                 attachmentDao.markPendingDeleteForEntry(entryId, clockMillis())
@@ -189,6 +323,9 @@ class JournalRepository(
         }
         if (draftUuidsToPurge.isNotEmpty()) {
             onAttachmentsPurged(draftUuidsToPurge)
+        }
+        if (snapshot != null) {
+            onEntriesChanged()
         }
         return snapshot
     }
@@ -203,6 +340,8 @@ class JournalRepository(
             entryDate = snapshot.entryDate.toIsoString(),
             createdAt = snapshot.createdAt,
             updatedAt = snapshot.updatedAt,
+            pinnedAt = if (snapshot.hidden) null else snapshot.pinnedAt,
+            hidden = snapshot.hidden,
         )
         val id = entryDao.insertEntry(entity)
         val storedTagNames = replaceTagsInternal(id, normalizeTagList(snapshot.tags))
@@ -211,7 +350,7 @@ class JournalRepository(
             attachmentDao.restoreForEntryByUuids(id, snapshot.attachmentUuids)
         }
         id
-    }
+    }.also { onEntriesChanged() }
 
     suspend fun purgeDeletedEntryAttachments(snapshot: DeletedEntrySnapshot) {
         if (snapshot.attachmentUuids.isEmpty()) return
@@ -238,6 +377,7 @@ class JournalRepository(
         cursor: SearchCursor? = null,
         pageSize: Int = DEFAULT_SEARCH_PAGE_SIZE,
         includeTotalCount: Boolean = (cursor == null),
+        visibility: EntryVisibilityFilter = EntryVisibilityFilter.VISIBLE_ONLY,
     ): SearchPage = withContext(ioDispatcher) {
         val trimmed = rawQuery.trim()
         val ftsQuery = if (trimmed.isEmpty()) null else buildFtsPrefixQuery(trimmed)
@@ -258,6 +398,7 @@ class JournalRepository(
             sort = sort,
             cursor = cursor,
             limitPlusOne = safePageSize + 1,
+            visibility = visibility,
         )
         val rawRows = entryDao.rawSearchEntries(queries.pageQuery)
         val hasMore = rawRows.size > safePageSize
@@ -333,6 +474,7 @@ class JournalRepository(
             if (entryDao.getTagById(sourceTagId) == null) return@withTransaction 0
             if (entryDao.getTagById(targetTagId) == null) return@withTransaction 0
 
+            val visibleAffectedCount = entryDao.getTagWithCountById(sourceTagId)?.entryCount ?: 0
             val affectedIds = entryDao.getEntryIdsForTag(sourceTagId)
             affectedIds.chunked(SQL_BATCH_SIZE).forEach { batch ->
                 entryDao.insertCrossRefs(batch.map { entryId -> EntryTagCrossRef(entryId, targetTagId) })
@@ -340,21 +482,22 @@ class JournalRepository(
             entryDao.deleteCrossRefsForTag(sourceTagId)
             entryDao.deleteTagById(sourceTagId)
             touchAndResyncEntriesInternal(affectedIds)
-            affectedIds.size
+            visibleAffectedCount
         }
     }
 
     /**
      * Deletes a tag in a single transaction without deleting any entries. Bumps updatedAt on
-     * affected entries and updates FTS. Returns the number of entries the tag was removed from.
+     * affected entries and updates FTS. Returns the number of visible entries the tag was removed from.
      */
     suspend fun deleteTag(tagId: Long): Int = withContext(ioDispatcher) {
         database.withTransaction {
             if (entryDao.getTagById(tagId) == null) return@withTransaction 0
+            val visibleAffectedCount = entryDao.getTagWithCountById(tagId)?.entryCount ?: 0
             val affectedIds = entryDao.getEntryIdsForTag(tagId)
             entryDao.deleteTagById(tagId)
             touchAndResyncEntriesInternal(affectedIds)
-            affectedIds.size
+            visibleAffectedCount
         }
     }
 
@@ -439,6 +582,7 @@ class JournalRepository(
         private const val MAX_TAG_LENGTH = 36
         private const val SQL_BATCH_SIZE = 500
         const val DEFAULT_SEARCH_PAGE_SIZE = 40
+        const val MAX_PINNED_ENTRIES = 5
 
         fun normalizeSingleTag(raw: String): String? {
             val collapsed = raw.trim().replace(Regex("\\s+"), " ")
@@ -493,6 +637,8 @@ private fun EntryWithTags.toDomain(): JournalEntry = JournalEntry(
     tags = tags.sortedBy { it.normalizedName }.map { it.name },
     createdAt = entry.createdAt,
     updatedAt = entry.updatedAt,
+    pinnedAt = entry.pinnedAt,
+    hidden = entry.hidden,
 )
 
 private fun DraftEntity.toDomain(): Draft = Draft(
