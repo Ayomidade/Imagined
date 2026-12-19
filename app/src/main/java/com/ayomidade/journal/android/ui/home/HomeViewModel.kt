@@ -71,6 +71,7 @@ sealed interface HomeUiState {
         val patternsReport: PatternsReport? = null,
         val hiddenPatternTypes: Set<PatternType> = emptySet(),
         val weeklyReviewCard: WeeklyReviewData? = null,
+        val yearReviewFeaturedYear: Int? = null,
     ) : HomeUiState
 }
 
@@ -285,6 +286,13 @@ class HomeViewModel(
                 },
                 hiddenPatternTypes = settings.hiddenPatternTypes,
                 weeklyReviewCard = features.weeklyReviewCard?.takeIf { settings.weeklyReviewEnabled },
+                yearReviewFeaturedYear = if (
+                    com.ayomidade.journal.android.year.YearRecapCalculator.isYearReviewCardWindowOpen(today)
+                ) {
+                    com.ayomidade.journal.android.year.YearRecapCalculator.featuredReviewYear(today)
+                } else {
+                    null
+                },
             )
         }
     }.stateIn(

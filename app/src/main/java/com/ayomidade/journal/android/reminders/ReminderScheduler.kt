@@ -45,6 +45,15 @@ class ReminderScheduler(context: Context) {
         } else {
             cancelWeeklyReviewAlarm()
         }
+        if (settings.yearRecapNotificationEnabled) {
+            scheduleYearRecapAlarm(
+                hour = settings.yearRecapNotificationHour,
+                minute = settings.yearRecapNotificationMinute,
+                now = now,
+            )
+        } else {
+            cancelYearRecapAlarm()
+        }
         return nextWriting
     }
 
@@ -188,6 +197,36 @@ class ReminderScheduler(context: Context) {
             context = appContext,
             action = ReminderContract.ACTION_WEEKLY_REVIEW,
             requestCode = ReminderContract.REQUEST_CODE_WEEKLY_REVIEW_ALARM,
+            flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        alarmManager?.cancel(pi)
+        pi.cancel()
+    }
+
+    fun scheduleYearRecapAlarm(
+        hour: Int,
+        minute: Int,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): ZonedDateTime {
+        val next = ReminderScheduleCalculator.nextYearRecapAlarm(now, hour, minute)
+        val pi = buildAlarmPendingIntent(
+            context = appContext,
+            action = ReminderContract.ACTION_YEAR_RECAP,
+            requestCode = ReminderContract.REQUEST_CODE_YEAR_RECAP_ALARM,
+        )
+        alarmManager?.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            next.toInstant().toEpochMilli(),
+            pi,
+        )
+        return next
+    }
+
+    fun cancelYearRecapAlarm() {
+        val pi = buildAlarmPendingIntent(
+            context = appContext,
+            action = ReminderContract.ACTION_YEAR_RECAP,
+            requestCode = ReminderContract.REQUEST_CODE_YEAR_RECAP_ALARM,
             flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
         ) ?: return
         alarmManager?.cancel(pi)

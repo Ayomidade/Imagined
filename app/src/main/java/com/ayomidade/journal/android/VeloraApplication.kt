@@ -37,6 +37,7 @@ class VeloraApplication : Application() {
         container = AppContainer(this)
         container.applicationScope.launch {
             ReminderNotifications.ensureChannels(this@VeloraApplication)
+            com.ayomidade.journal.android.year.YearRecapCardRenderer.clearShareCache(this@VeloraApplication)
         }
         lastStartupDurationMs = (System.nanoTime() - startNs) / 1_000_000L
     }

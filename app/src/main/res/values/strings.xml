@@ -1172,4 +1172,114 @@
     <string name="settings_lite_mode_subtitle_auto_on">Turned on automatically for this phone. Shorter animations and smaller photo cache.</string>
 
     <string name="prompt_theme_everyday_life">Everyday life</string>
+
+    <!-- Phase 11: Year in Pixels, Year in Review, and Shareable Recap -->
+    <string name="insights_tab_year">Year</string>
+    <string name="year_empty_message">Your year will fill in as you write.</string>
+    <string name="year_picker_label">Year %1$d</string>
+    <string name="year_picker_cd">Choose year, currently %1$d</string>
+    <string name="year_picker_dialog_title">Choose a year</string>
+    <string name="year_legend_title">Mood scale</string>
+    <string name="year_legend_no_mood">No mood</string>
+    <string name="year_legend_empty">No entry</string>
+    <string name="year_summary_title">Year summary</string>
+    <string name="year_summary_days_written">Days written</string>
+    <string name="year_summary_most_common_mood">Most common mood</string>
+    <string name="year_summary_lightest_month">Lightest month</string>
+    <string name="year_summary_longest_streak">Longest streak</string>
+    <string name="year_summary_none">None yet</string>
+    <plurals name="year_entries_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="year_streak_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="year_cell_cd_rated">%1$s, %2$s, average mood %3$s</string>
+    <string name="year_cell_cd_unrated">%1$s, %2$s, no mood recorded</string>
+    <string name="year_cell_cd_empty">%1$s, no entries</string>
+    <string name="year_cell_today_suffix">today</string>
+    <string name="year_summary_a11y">%1$d summary: %2$d days written, longest streak %3$s, most common mood %4$s, lightest month %5$s.</string>
+    <string name="year_day_sheet_open_day">Open day</string>
+    <string name="year_day_sheet_no_entries">No entries written on this day.</string>
+    <string name="year_day_sheet_avg_mood">Average mood: %1$s (%2$s)</string>
+    <string name="year_day_sheet_no_mood">No mood recorded</string>
+    <string name="year_action_open_review">Year in review</string>
+    <string name="year_action_share_card">Share card</string>
+    <string name="year_month_grid_label">Months and days for %1$d</string>
+
+    <string name="home_year_review_card_title">Your %1$d year in review</string>
+    <string name="home_year_review_card_body">A quiet look back at your year, kept completely on this phone.</string>
+    <string name="home_year_review_card_cta">Open Year in review</string>
+
+    <string name="year_review_title">Year in review</string>
+    <string name="year_review_slide_indicator">%1$d of %2$d</string>
+    <string name="year_review_prev">Previous</string>
+    <string name="year_review_next">Next</string>
+    <string name="year_review_days_title">Days you showed up</string>
+    <string name="year_review_days_caption">Every quiet check-in counts.</string>
+    <string name="year_review_entries_title">Entries written</string>
+    <string name="year_review_entries_caption">Captured safely on this phone.</string>
+    <string name="year_review_streak_title">Longest streak</string>
+    <string name="year_review_streak_caption">Days written in a row during %1$d.</string>
+    <string name="year_review_lightest_month_title">Lightest month</string>
+    <string name="year_review_lightest_month_caption">Your highest average mood month.</string>
+    <string name="year_review_lightest_month_empty">Not enough mood-rated entries yet.</string>
+    <string name="year_review_weekday_title">Most consistent weekday</string>
+    <string name="year_review_weekday_caption">The day you wrote most often.</string>
+    <string name="year_review_weekday_empty">Keep writing to reveal your rhythm.</string>
+    <string name="year_review_trend_title">Mood shape across %1$d</string>
+    <string name="year_review_trend_caption">A gentle overview from January to December.</string>
+    <string name="year_review_trend_cd">Monthly average mood shape for %1$d from January to December.</string>
+    <string name="year_review_trend_empty">No mood-rated entries for %1$d yet.</string>
+    <string name="year_review_letters_title">Letters opened</string>
+    <plurals name="year_review_letters_value">
+        <item quantity="one">%1$d letter</item>
+        <item quantity="other">%1$d letters</item>
+    </plurals>
+    <string name="year_review_letters_caption">Messages from your past self opened in %1$d.</string>
+    <string name="year_review_backups_title">Backups made</string>
+    <plurals name="year_review_backups_value">
+        <item quantity="one">%1$d backup</item>
+        <item quantity="other">%1$d backups</item>
+    </plurals>
+    <string name="year_review_backups_caption">Times you safely saved an encrypted copy in %1$d.</string>
+    <string name="year_review_closing_title">Thank you for keeping your story</string>
+    <string name="year_review_closing_body">No entry text, titles, tags, or photos appear in this recap. Everything stays yours, offline.</string>
+
+    <string name="recap_card_screen_title">Share recap card</string>
+    <string name="recap_card_title">My year in pixels</string>
+    <string name="recap_card_subtitle">Private offline recap</string>
+    <string name="recap_card_footer">Made with Velora</string>
+    <string name="recap_card_format_story">Story (1080 x 1920)</string>
+    <string name="recap_card_format_square">Square (1080 x 1080)</string>
+    <string name="recap_card_include_heading">Include on card</string>
+    <string name="recap_card_toggle_grid">Pixel grid</string>
+    <string name="recap_card_toggle_days">Days written</string>
+    <string name="recap_card_toggle_streak">Longest streak</string>
+    <string name="recap_card_toggle_avg_mood">Average mood number</string>
+    <string name="recap_card_toggle_entry_counts">Entry count</string>
+    <string name="recap_card_toggle_footer">Footer: Made with Velora</string>
+    <string name="recap_card_avg_mood_label">Average mood</string>
+    <string name="recap_card_entries_label">Entries</string>
+    <string name="recap_card_preview_cd">Live preview of your shareable year recap card</string>
+    <string name="recap_card_share_button">Share image</string>
+    <string name="recap_card_save_button">Save PNG</string>
+    <string name="recap_card_saved_snackbar">Recap card saved.</string>
+    <string name="recap_card_error_snackbar">Could not create the recap image.</string>
+    <string name="recap_card_privacy_notice_title">Before you share</string>
+    <string name="recap_card_privacy_notice_body">Even these numbers are personal. This image only shows what you selected. No journal text is shared.</string>
+    <string name="recap_card_privacy_notice_continue">Continue to share</string>
+    <string name="recap_card_chooser_title">Share recap card</string>
+    <string name="recap_card_nothing_selected">Select at least one item to include on the card.</string>
+
+    <string name="reminders_year_recap_section">Year in review</string>
+    <string name="reminders_year_recap_toggle_title">December 20 alert</string>
+    <string name="reminders_year_recap_toggle_subtitle">Optional generic reminder with no counts or moods</string>
+    <string name="reminders_year_recap_time_label">Alert time (Dec 20)</string>
+    <string name="reminder_channel_year_recap_name">Year in review</string>
+    <string name="reminder_channel_year_recap_desc">Optional yearly notice on December 20 when your year in review is ready</string>
+    <string name="year_recap_notification_title">VELORA</string>
+    <string name="year_recap_notification_body">Your year is ready.</string>
 </resources>

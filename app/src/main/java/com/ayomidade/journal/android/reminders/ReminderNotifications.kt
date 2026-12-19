@@ -56,7 +56,15 @@ object ReminderNotifications {
             description = context.getString(R.string.reminder_channel_weekly_review_desc)
             lockscreenVisibility = Notification.VISIBILITY_SECRET
         }
-        manager.createNotificationChannels(listOf(writing, backup, letters, weekly))
+        val yearRecap = NotificationChannel(
+            ReminderContract.CHANNEL_YEAR_RECAP,
+            context.getString(R.string.reminder_channel_year_recap_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.reminder_channel_year_recap_desc)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+        manager.createNotificationChannels(listOf(writing, backup, letters, weekly, yearRecap))
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -258,6 +266,38 @@ object ReminderNotifications {
             NotificationManagerCompat.from(context).notify(
                 ReminderContract.NOTIFICATION_ID_WEEKLY_REVIEW,
                 buildWeeklyReviewNotification(context),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    fun buildYearRecapNotification(context: Context): Notification {
+        val contentIntent = buildLaunchPendingIntent(
+            context = context,
+            destination = ReminderContract.DESTINATION_YEAR_RECAP,
+            requestCode = ReminderContract.REQUEST_CODE_YEAR_RECAP_CONTENT,
+        )
+        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_YEAR_RECAP)
+            .setSmallIcon(R.drawable.ic_notification_velora)
+            .setContentTitle(context.getString(R.string.year_recap_notification_title))
+            .setContentText(context.getString(R.string.year_recap_notification_body))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postYearRecap(context: Context): Boolean {
+        ensureChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(
+                ReminderContract.NOTIFICATION_ID_YEAR_RECAP,
+                buildYearRecapNotification(context),
             )
             true
         }.getOrDefault(false)

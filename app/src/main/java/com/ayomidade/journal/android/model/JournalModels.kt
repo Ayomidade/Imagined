@@ -205,11 +205,23 @@ data class UserSettings(
         com.ayomidade.journal.android.i18n.AppLanguage.SYSTEM,
     /** Local-only Lite mode override: null means auto (on for low-RAM devices), true=on, false=off. */
     val liteModeOverride: Boolean? = null,
+    /** Optional generic Dec 20 notification for Year in Review (off by default); local-only preference. */
+    val yearRecapNotificationEnabled: Boolean = false,
+    val yearRecapNotificationHour: Int = DEFAULT_YEAR_RECAP_HOUR,
+    val yearRecapNotificationMinute: Int = DEFAULT_YEAR_RECAP_MINUTE,
+    /** Local-only year for which the Year in Review notification was last posted. */
+    val lastYearRecapNotificationYear: Int? = null,
+    /** Local-only flag tracking whether the first-share recap privacy notice was shown. */
+    val hasSeenRecapShareNotice: Boolean = false,
+    /** Local-only backup counts per calendar year (counts only, never exported). */
+    val yearlyBackupCounts: Map<Int, Int> = emptyMap(),
 ) {
     companion object {
         val DEFAULT_REMINDER_DAYS: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)
         const val DEFAULT_WEEKLY_REVIEW_HOUR = 19
         const val DEFAULT_WEEKLY_REVIEW_MINUTE = 0
+        const val DEFAULT_YEAR_RECAP_HOUR = 18
+        const val DEFAULT_YEAR_RECAP_MINUTE = 0
     }
 }
 

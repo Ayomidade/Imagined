@@ -63,11 +63,15 @@ fun InsightsScreen(
     onBack: () -> Unit,
     onTagClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDay: (com.ayomidade.journal.android.model.CalendarDate) -> Unit = {},
+    onOpenYearReview: (Int) -> Unit = {},
+    onOpenShareCard: (Int) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedRange by viewModel.selectedRange.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val patternsState by viewModel.patternsState.collectAsStateWithLifecycle()
+    val yearState by viewModel.yearState.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -110,6 +114,14 @@ fun InsightsScreen(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("insights_tab_patterns"),
+                )
+                Tab(
+                    selected = selectedTab == InsightsTab.YEAR,
+                    onClick = { viewModel.selectTab(InsightsTab.YEAR) },
+                    text = { Text(stringResource(R.string.insights_tab_year)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("insights_tab_year"),
                 )
             }
             when (selectedTab) {
@@ -162,6 +174,17 @@ fun InsightsScreen(
                         onEnablePatterns = { viewModel.setPatternsEnabled(true) },
                         onHidePatternType = { viewModel.setPatternTypeHidden(it, true) },
                         onShowPatternType = { viewModel.setPatternTypeHidden(it, false) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                InsightsTab.YEAR -> {
+                    YearTabContent(
+                        state = yearState,
+                        isWideLayout = isWideLayout,
+                        onSelectYear = viewModel::selectYear,
+                        onOpenDay = onOpenDay,
+                        onOpenYearReview = onOpenYearReview,
+                        onOpenShareCard = onOpenShareCard,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

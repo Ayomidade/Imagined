@@ -26,7 +26,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         if (action != ReminderContract.ACTION_WRITING_REMINDER &&
             action != ReminderContract.ACTION_BACKUP_REMINDER &&
             action != ReminderContract.ACTION_LETTER_READY &&
-            action != ReminderContract.ACTION_WEEKLY_REVIEW
+            action != ReminderContract.ACTION_WEEKLY_REVIEW &&
+            action != ReminderContract.ACTION_YEAR_RECAP
         ) {
             return
         }
@@ -49,6 +50,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                     ReminderContract.ACTION_WEEKLY_REVIEW -> {
                         handleWeeklyReviewAlarm(appContext, settingsRepo, scheduler, now)
+                    }
+                    ReminderContract.ACTION_YEAR_RECAP -> {
+                        handleYearRecapAlarm(appContext, settingsRepo, scheduler, now)
                     }
                 }
             } finally {
@@ -188,6 +192,36 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             scheduler.scheduleWeeklyReviewAlarm(
                 hour = settings.weeklyReviewNotificationHour,
                 minute = settings.weeklyReviewNotificationMinute,
+                now = now.plusSeconds(1),
+            )
+            return posted
+        }
+
+        internal suspend fun handleYearRecapAlarm(
+            context: Context,
+            settingsRepository: SettingsRepository,
+            scheduler: ReminderScheduler,
+            now: ZonedDateTime,
+        ): Boolean {
+            val settings = settingsRepository.settings.first()
+            if (!settings.yearRecapNotificationEnabled) {
+                scheduler.cancelYearRecapAlarm()
+                return false
+            }
+            val targetYear = now.year
+            val alreadyNotified = settings.lastYearRecapNotificationYear == targetYear
+            val posted = if (!alreadyNotified) {
+                ReminderNotifications.postYearRecap(context).also { sent ->
+                    if (sent) {
+                        settingsRepository.setLastYearRecapNotificationYear(targetYear)
+                    }
+                }
+            } else {
+                false
+            }
+            scheduler.scheduleYearRecapAlarm(
+                hour = settings.yearRecapNotificationHour,
+                minute = settings.yearRecapNotificationMinute,
                 now = now.plusSeconds(1),
             )
             return posted

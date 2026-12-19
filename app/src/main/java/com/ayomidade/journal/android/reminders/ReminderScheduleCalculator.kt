@@ -113,4 +113,30 @@ object ReminderScheduleCalculator {
         }
         return ZonedDateTime.of(today.plusDays(7), targetTime, zone)
     }
+
+    /**
+     * Returns the next 20 December local wall-clock fire time strictly after [now].
+     */
+    fun nextYearRecapAlarm(
+        now: ZonedDateTime,
+        hour: Int = ReminderContract.DEFAULT_YEAR_RECAP_HOUR,
+        minute: Int = ReminderContract.DEFAULT_YEAR_RECAP_MINUTE,
+    ): ZonedDateTime {
+        val targetTime = LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        val zone = now.zone
+        val thisYearDec20 = ZonedDateTime.of(
+            java.time.LocalDate.of(now.year, 12, 20),
+            targetTime,
+            zone,
+        )
+        return if (thisYearDec20.isAfter(now)) {
+            thisYearDec20
+        } else {
+            ZonedDateTime.of(
+                java.time.LocalDate.of(now.year + 1, 12, 20),
+                targetTime,
+                zone,
+            )
+        }
+    }
 }

@@ -122,6 +122,9 @@ import com.ayomidade.journal.android.ui.insights.InsightsTab
 import com.ayomidade.journal.android.ui.insights.InsightsViewModel
 import com.ayomidade.journal.android.ui.insights.WeeklyReviewScreen
 import com.ayomidade.journal.android.ui.insights.WeeklyReviewViewModel
+import com.ayomidade.journal.android.ui.insights.YearRecapShareScreen
+import com.ayomidade.journal.android.ui.insights.YearReviewScreen
+import com.ayomidade.journal.android.ui.insights.YearReviewViewModel
 import com.ayomidade.journal.android.ui.letters.LetterComposerScreen
 import com.ayomidade.journal.android.ui.letters.LetterComposerViewModel
 import com.ayomidade.journal.android.ui.letters.LetterOpeningScreen
@@ -435,6 +438,15 @@ private fun UnlockedJournalShell(
             ReminderContract.DESTINATION_WEEKLY_REVIEW -> {
                 onConsumePendingDestination()
                 navController.navigate(WeeklyReviewRoute) {
+                    launchSingleTop = true
+                }
+            }
+            ReminderContract.DESTINATION_YEAR_RECAP -> {
+                onConsumePendingDestination()
+                val targetYear = com.ayomidade.journal.android.year.YearRecapCalculator.featuredReviewYear(
+                    CalendarDate.today(),
+                )
+                navController.navigate(YearReviewRoute(year = targetYear)) {
                     launchSingleTop = true
                 }
             }
@@ -998,6 +1010,9 @@ private fun UnlockedJournalShell(
                             onOpenLetters = {
                                 navController.navigate(LettersRoute)
                             },
+                            onOpenYearReview = { year ->
+                                navController.navigate(YearReviewRoute(year = year))
+                            },
                         )
                     }
 
@@ -1080,13 +1095,19 @@ private fun UnlockedJournalShell(
 
                     composable<InsightsRoute> { entry ->
                         val route = entry.toRoute<InsightsRoute>()
+                        val initialTab = when {
+                            route.openYear -> InsightsTab.YEAR
+                            route.openPatterns -> InsightsTab.PATTERNS
+                            else -> InsightsTab.OVERVIEW
+                        }
                         val insightsViewModel: InsightsViewModel = viewModel(
-                            key = "insights_${route.openPatterns}",
+                            key = "insights_${route.openPatterns}_${route.openYear}",
                             factory = InsightsViewModel.Factory(
                                 insightsRepository = container.insightsRepository,
                                 settingsRepository = container.settingsRepository,
                                 patternsRepository = container.patternsRepository,
-                                initialTab = if (route.openPatterns) InsightsTab.PATTERNS else InsightsTab.OVERVIEW,
+                                yearRecapRepository = container.yearRecapRepository,
+                                initialTab = initialTab,
                             ),
                         )
                         InsightsScreen(
@@ -1094,6 +1115,65 @@ private fun UnlockedJournalShell(
                             isWideLayout = useRail,
                             onBack = { navController.popBackStack() },
                             onTagClick = ::openSearchWithTag,
+                            onOpenDay = { date ->
+                                calendarViewModel.selectDate(date)
+                                navigateTopLevel(CalendarRoute)
+                            },
+                            onOpenYearReview = { year ->
+                                navController.navigate(YearReviewRoute(year = year))
+                            },
+                            onOpenShareCard = { year ->
+                                navController.navigate(YearRecapShareRoute(year = year))
+                            },
+                        )
+                    }
+
+                    composable<YearReviewRoute> { entry ->
+                        val route = entry.toRoute<YearReviewRoute>()
+                        val yearReviewViewModel: YearReviewViewModel = viewModel(
+                            key = "year_review_${route.year}",
+                            factory = YearReviewViewModel.Factory(
+                                repository = container.yearRecapRepository,
+                                year = route.year,
+                            ),
+                        )
+                        YearReviewScreen(
+                            viewModel = yearReviewViewModel,
+                            onBack = { navController.popBackStack() },
+                            onOpenShareCard = { year ->
+                                navController.navigate(YearRecapShareRoute(year = year))
+                            },
+                        )
+                    }
+
+                    composable<YearRecapShareRoute> { entry ->
+                        val route = entry.toRoute<YearRecapShareRoute>()
+                        val shareViewModel: YearReviewViewModel = viewModel(
+                            key = "year_share_${route.year}",
+                            factory = YearReviewViewModel.Factory(
+                                repository = container.yearRecapRepository,
+                                year = route.year,
+                            ),
+                        )
+                        val isLowRamDevice = remember(context) {
+                            com.ayomidade.journal.android.perf.DevicePerformance.isLowRamDevice(context)
+                        }
+                        val effectiveLiteMode = settings.liteModeOverride ?: isLowRamDevice
+                        YearRecapShareScreen(
+                            viewModel = shareViewModel,
+                            isWideLayout = useRail,
+                            isLiteMode = effectiveLiteMode,
+                            hasSeenShareNotice = settings.hasSeenRecapShareNotice,
+                            onMarkShareNoticeSeen = {
+                                scope.launch {
+                                    container.settingsRepository.markRecapShareNoticeSeen()
+                                }
+                            },
+                            onSetExternalPickerActive = { active ->
+                                container.appLockManager.isExternalPickerActive = active
+                            },
+                            onShowMessage = ::showMessage,
+                            onBack = { navController.popBackStack() },
                         )
                     }
 
@@ -1173,6 +1253,16 @@ private fun UnlockedJournalShell(
                             onSetWeeklyReviewNotificationTime = { hour, minute ->
                                 updateAndRescheduleReminders {
                                     container.settingsRepository.setWeeklyReviewNotificationTime(hour, minute)
+                                }
+                            },
+                            onSetYearRecapNotificationEnabled = { enabled ->
+                                updateAndRescheduleReminders {
+                                    container.settingsRepository.setYearRecapNotificationEnabled(enabled)
+                                }
+                            },
+                            onSetYearRecapNotificationTime = { hour, minute ->
+                                updateAndRescheduleReminders {
+                                    container.settingsRepository.setYearRecapNotificationTime(hour, minute)
                                 }
                             },
                         )

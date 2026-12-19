@@ -139,6 +139,7 @@ fun HomeScreen(
     onToggleHiddenEntry: ((Long, Boolean) -> Unit)? = null,
     onOpenBackupHealth: () -> Unit = onBackupNow,
     onOpenLetters: () -> Unit = {},
+    onOpenYearReview: (Int) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -228,6 +229,7 @@ fun HomeScreen(
                     onOpenBackupHealth = onOpenBackupHealth,
                     onDismissBackupReminder = viewModel::dismissBackupReminder,
                     onOpenLetters = onOpenLetters,
+                    onOpenYearReview = onOpenYearReview,
                 )
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -298,6 +300,7 @@ fun HomeScreen(
                 onOpenBackupHealth = onOpenBackupHealth,
                 onDismissBackupReminder = viewModel::dismissBackupReminder,
                 onOpenLetters = onOpenLetters,
+                onOpenYearReview = onOpenYearReview,
             )
         }
     }
@@ -323,6 +326,7 @@ internal fun findTimelineIndexForDate(
     if (content.insightsPreview != null) itemIndex++
     if (content.patternsReport != null) itemIndex++
     if (content.weeklyReviewCard != null) itemIndex++
+    if (content.yearReviewFeaturedYear != null) itemIndex++
     itemIndex++ // LettersToFutureCard
     for (i in 0 until targetGroupIndex) {
         itemIndex += 1 + content.dayGroups[i].entries.size
@@ -455,6 +459,7 @@ private fun TimelineBody(
     onOpenBackupHealth: () -> Unit,
     onDismissBackupReminder: () -> Unit,
     onOpenLetters: () -> Unit,
+    onOpenYearReview: (Int) -> Unit,
 ) {
     val today = (state as? HomeUiState.Content)?.today ?: CalendarDate.today()
     when (state) {
@@ -620,6 +625,16 @@ private fun TimelineBody(
                         WeeklyReviewHomeCard(
                             week = state.weeklyReviewCard,
                             onOpenWeeklyReview = onOpenWeeklyReview,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                val featuredYear = state.yearReviewFeaturedYear
+                if (featuredYear != null) {
+                    item(key = "year_review_card") {
+                        YearReviewHomeCard(
+                            year = featuredYear,
+                            onOpenYearReview = onOpenYearReview,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }

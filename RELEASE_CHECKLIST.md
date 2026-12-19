@@ -112,3 +112,15 @@ Run these manual checks on a physical Android phone before publishing or install
   - [ ] Inspect `logcat` on the debug build for any unexpected `StrictMode` warnings.
 - [ ] Test layouts on a `320dp` wide / `480x800` display in both portrait and landscape, and with 200% font scale: verify the PIN pad (`48dp` minimum keys), bottom navigation bar, Timeline cards, Editor toolbar, Settings language picker, and Lite mode switch have no clipped or overlapping text.
 
+## 11. Year in pixels, Year in review, and shareable recap
+
+- [ ] Open **Insights > Year** on a real phone: verify months render as scrollable rows on compact widths (including `320dp`), and check the 12 by 31 grid in landscape and tablet/expanded widths to confirm cells scale cleanly with legends and non-color glyph cues.
+- [ ] Confirm leap year `29 February` appears when viewing a leap year, today is highlighted, tapping any day shows its date, average mood, entry count, and **Open day**, and private vault entries, sealed letters, and drafts are never counted.
+- [ ] Confirm TalkBack announces each day clearly (date, entry count, average mood, and today marker), grouped by month, along with a readable year summary.
+- [ ] Open **Year in review** (and verify the timeline card window between 20 December and 31 January), swipe through every slide including the mood trend shape, letters opened count, and backups made count, and confirm zero entry text, titles, tags, or attachments appear.
+- [ ] Enable the optional Year in review notification (off by default) in **Settings > Journal > Reminders** and verify it fires at the configured time on 20 December with `VISIBILITY_SECRET` and strictly `"Your year is ready."`.
+- [ ] Create both a story (`1080x1920`) and square (`1080x1080`) recap card on a real phone: verify the checklist defaults (grid, days written, longest streak, and `"Made with Velora"` ON; average mood numbers and entry counts OFF), confirm the live preview matches the exported PNG, and confirm the first-share notice appears before sharing.
+- [ ] Share the generated PNG to another app (and also test **Save PNG** via the system document picker): inspect the received image and its metadata to confirm no entry text, titles, tags, EXIF, or unexpected metadata is present, and confirm the temporary PNG in `recap_share/` is removed after sharing, locking, and relaunching.
+- [ ] Verify `FLAG_SECURE` blocks screenshots on the preview screen and first-share dialog when **Allow screenshots** is off, and check Lite mode / 2 GB RAM phones stay smooth during PNG export.
+
+

@@ -139,6 +139,15 @@ class AppContainer(context: Context) {
     }
     val patternsRepository: PatternsRepository get() = patternsRepositoryLazy.value
 
+    private val yearRecapRepositoryLazy = lazy {
+        com.ayomidade.journal.android.year.YearRecapRepository(
+            database = database,
+            settingsRepository = settingsRepository,
+        )
+    }
+    val yearRecapRepository: com.ayomidade.journal.android.year.YearRecapRepository
+        get() = yearRecapRepositoryLazy.value
+
     val backupPassphraseStore: BackupPassphraseStore by lazy {
         BackupPassphraseStore(appContext)
     }
@@ -281,11 +290,11 @@ class AppContainer(context: Context) {
         if (privateVaultManagerLazy.isInitialized()) {
             privateVaultManager.lock()
         }
-        if (mediaStoreLazy.isInitialized()) {
-            val store = mediaStore
-            applicationScope.launch {
-                store.clearStaging()
-                store.clearExportTemp()
+        applicationScope.launch {
+            com.ayomidade.journal.android.year.YearRecapCardRenderer.clearShareCache(appContext)
+            if (mediaStoreLazy.isInitialized()) {
+                mediaStore.clearStaging()
+                mediaStore.clearExportTemp()
             }
         }
     }

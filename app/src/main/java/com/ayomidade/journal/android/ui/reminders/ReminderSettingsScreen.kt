@@ -84,6 +84,7 @@ private enum class PendingReminderToggle {
     WRITING,
     BACKUP,
     WEEKLY_REVIEW,
+    YEAR_RECAP,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -100,6 +101,8 @@ fun ReminderSettingsScreen(
     onSetLetterNotificationTime: (Int, Int) -> Unit = { _, _ -> },
     onSetWeeklyReviewNotificationEnabled: (Boolean) -> Unit = {},
     onSetWeeklyReviewNotificationTime: (Int, Int) -> Unit = { _, _ -> },
+    onSetYearRecapNotificationEnabled: (Boolean) -> Unit = {},
+    onSetYearRecapNotificationTime: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -109,6 +112,7 @@ fun ReminderSettingsScreen(
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var showLetterTimePicker by rememberSaveable { mutableStateOf(false) }
     var showWeeklyReviewTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showYearRecapTimePicker by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -131,6 +135,7 @@ fun ReminderSettingsScreen(
             PendingReminderToggle.WRITING -> onSetWritingReminderEnabled(true)
             PendingReminderToggle.BACKUP -> onSetBackupReminderEnabled(true)
             PendingReminderToggle.WEEKLY_REVIEW -> onSetWeeklyReviewNotificationEnabled(true)
+            PendingReminderToggle.YEAR_RECAP -> onSetYearRecapNotificationEnabled(true)
             null -> Unit
         }
     }
@@ -142,6 +147,7 @@ fun ReminderSettingsScreen(
                 PendingReminderToggle.WRITING -> onSetWritingReminderEnabled(true)
                 PendingReminderToggle.BACKUP -> onSetBackupReminderEnabled(true)
                 PendingReminderToggle.WEEKLY_REVIEW -> onSetWeeklyReviewNotificationEnabled(true)
+                PendingReminderToggle.YEAR_RECAP -> onSetYearRecapNotificationEnabled(true)
             }
         } else {
             pendingToggle = target
@@ -164,6 +170,17 @@ fun ReminderSettingsScreen(
         formatReminderTime(
             settings.weeklyReviewNotificationHour,
             settings.weeklyReviewNotificationMinute,
+            is24Hour,
+        )
+    }
+    val formattedYearRecapTime = remember(
+        settings.yearRecapNotificationHour,
+        settings.yearRecapNotificationMinute,
+        is24Hour,
+    ) {
+        formatReminderTime(
+            settings.yearRecapNotificationHour,
+            settings.yearRecapNotificationMinute,
             is24Hour,
         )
     }
@@ -195,7 +212,8 @@ fun ReminderSettingsScreen(
     }
     val anyReminderEnabled = settings.writingReminderEnabled ||
         settings.backupReminderEnabled ||
-        settings.weeklyReviewNotificationEnabled
+        settings.weeklyReviewNotificationEnabled ||
+        settings.yearRecapNotificationEnabled
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -635,6 +653,100 @@ fun ReminderSettingsScreen(
                 }
             }
 
+            item(key = "year_recap_section") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.reminders_year_recap_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 64.dp)
+                                    .clickable {
+                                        if (settings.yearRecapNotificationEnabled) {
+                                            onSetYearRecapNotificationEnabled(false)
+                                        } else {
+                                            requestEnable(PendingReminderToggle.YEAR_RECAP)
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("reminders_year_recap_toggle_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.reminders_year_recap_toggle_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.reminders_year_recap_toggle_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = settings.yearRecapNotificationEnabled,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            requestEnable(PendingReminderToggle.YEAR_RECAP)
+                                        } else {
+                                            onSetYearRecapNotificationEnabled(false)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("reminders_year_recap_switch"),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            val yearTimeCd = stringResource(R.string.reminders_time_cd, formattedYearRecapTime)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .clickable { showYearRecapTimePicker = true }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .semantics(mergeDescendants = true) { contentDescription = yearTimeCd }
+                                    .testTag("reminders_year_recap_time_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = stringResource(R.string.reminders_year_recap_time_label),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = formattedYearRecapTime,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "system_settings") {
                 Surface(
                     modifier = Modifier
@@ -819,6 +931,48 @@ fun ReminderSettingsScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showWeeklyReviewTimePicker = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showYearRecapTimePicker) {
+        val yearPickerState = rememberTimePickerState(
+            initialHour = settings.yearRecapNotificationHour,
+            initialMinute = settings.yearRecapNotificationMinute,
+            is24Hour = is24Hour,
+        )
+        AlertDialog(
+            onDismissRequest = { showYearRecapTimePicker = false },
+            properties = secureDialogProperties(),
+            title = { Text(stringResource(R.string.reminders_year_recap_time_label)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TimePicker(state = yearPickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetYearRecapNotificationTime(yearPickerState.hour, yearPickerState.minute)
+                        showYearRecapTimePicker = false
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("reminders_year_recap_picker_confirm"),
+                ) {
+                    Text(stringResource(R.string.reminders_picker_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showYearRecapTimePicker = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel))

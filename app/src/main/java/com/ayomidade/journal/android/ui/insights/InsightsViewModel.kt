@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 enum class InsightsTab {
     OVERVIEW,
     PATTERNS,
+    YEAR,
 }
 
 sealed interface InsightsUiState {
@@ -55,12 +56,33 @@ class InsightsViewModel(
     private val insightsRepository: InsightsRepository,
     private val settingsRepository: SettingsRepository,
     private val patternsRepository: PatternsRepository? = null,
+    private val yearRecapRepository: com.ayomidade.journal.android.year.YearRecapRepository? = null,
     initialTab: InsightsTab = InsightsTab.OVERVIEW,
     private val todayProvider: () -> CalendarDate = CalendarDate::today,
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(initialTab)
     val selectedTab: StateFlow<InsightsTab> = _selectedTab.asStateFlow()
+
+    private val yearPixelsController = yearRecapRepository?.let { repo ->
+        YearPixelsController(
+            repository = repo,
+            scope = viewModelScope,
+            todayProvider = todayProvider,
+        )
+    }
+
+    val yearState: StateFlow<YearInPixelsUiState> = yearPixelsController?.uiState
+        ?: MutableStateFlow(
+            YearInPixelsUiState.Content(
+                com.ayomidade.journal.android.year.YearRecapCalculator.buildYearInPixels(
+                    year = todayProvider().year,
+                    aggregates = emptyList(),
+                    today = todayProvider(),
+                    availableYears = emptyList(),
+                ),
+            ) as YearInPixelsUiState,
+        ).asStateFlow()
 
     private val _selectedRange = MutableStateFlow(MoodTrendRange.LAST_30_DAYS)
     val selectedRange: StateFlow<MoodTrendRange> = _selectedRange.asStateFlow()
@@ -152,10 +174,15 @@ class InsightsViewModel(
         }
     }
 
+    fun selectYear(year: Int) {
+        yearPixelsController?.selectYear(year)
+    }
+
     class Factory(
         private val insightsRepository: InsightsRepository,
         private val settingsRepository: SettingsRepository,
         private val patternsRepository: PatternsRepository? = null,
+        private val yearRecapRepository: com.ayomidade.journal.android.year.YearRecapRepository? = null,
         private val initialTab: InsightsTab = InsightsTab.OVERVIEW,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -164,6 +191,7 @@ class InsightsViewModel(
                 insightsRepository = insightsRepository,
                 settingsRepository = settingsRepository,
                 patternsRepository = patternsRepository,
+                yearRecapRepository = yearRecapRepository,
                 initialTab = initialTab,
             ) as T
         }

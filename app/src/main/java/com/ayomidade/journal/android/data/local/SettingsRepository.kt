@@ -84,6 +84,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 lastWeeklyReviewNotificationDateIso = prefs[KEY_LAST_WEEKLY_REVIEW_NOTIF_DATE],
                 appLanguage = com.ayomidade.journal.android.i18n.AppLanguage.fromStorage(prefs[KEY_APP_LANGUAGE]),
                 liteModeOverride = prefs[KEY_LITE_MODE_OVERRIDE],
+                yearRecapNotificationEnabled = prefs[KEY_YEAR_RECAP_NOTIF_ENABLED] ?: false,
+                yearRecapNotificationHour = (prefs[KEY_YEAR_RECAP_NOTIF_HOUR] ?: DEFAULT_YEAR_RECAP_HOUR)
+                    .coerceIn(0, 23),
+                yearRecapNotificationMinute = (prefs[KEY_YEAR_RECAP_NOTIF_MINUTE] ?: DEFAULT_YEAR_RECAP_MINUTE)
+                    .coerceIn(0, 59),
+                lastYearRecapNotificationYear = prefs[KEY_LAST_YEAR_RECAP_NOTIF_YEAR],
+                hasSeenRecapShareNotice = prefs[KEY_SEEN_RECAP_SHARE_NOTICE] ?: false,
+                yearlyBackupCounts = decodeYearCounts(prefs[KEY_YEARLY_BACKUP_COUNTS]),
             )
         }
 
@@ -217,12 +225,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun recordBackup(atMillis: Long, entryCount: Int) {
+        val year = java.time.Instant.ofEpochMilli(atMillis)
+            .atZone(java.time.ZoneId.systemDefault())
+            .year
         dataStore.edit {
             it[KEY_LAST_BACKUP_AT] = atMillis
             it[KEY_LAST_BACKUP_ENTRY_COUNT] = entryCount
             it[KEY_ENTRIES_SINCE_LAST_AUTO_BACKUP] = 0
             it.remove(KEY_REMINDER_DISMISSED_UNTIL)
             it.remove(KEY_LAST_BACKUP_NOTIFICATION_DATE)
+            val counts = decodeYearCounts(it[KEY_YEARLY_BACKUP_COUNTS]).toMutableMap()
+            counts[year] = ((counts[year] ?: 0).coerceAtLeast(0)) + 1
+            it[KEY_YEARLY_BACKUP_COUNTS] = encodeYearCounts(counts)
         }
     }
 
@@ -389,6 +403,31 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    suspend fun setYearRecapNotificationEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_YEAR_RECAP_NOTIF_ENABLED] = enabled }
+    }
+
+    suspend fun setYearRecapNotificationTime(hour: Int, minute: Int) {
+        dataStore.edit {
+            it[KEY_YEAR_RECAP_NOTIF_HOUR] = hour.coerceIn(0, 23)
+            it[KEY_YEAR_RECAP_NOTIF_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setLastYearRecapNotificationYear(year: Int?) {
+        dataStore.edit {
+            if (year == null) {
+                it.remove(KEY_LAST_YEAR_RECAP_NOTIF_YEAR)
+            } else {
+                it[KEY_LAST_YEAR_RECAP_NOTIF_YEAR] = year
+            }
+        }
+    }
+
+    suspend fun markRecapShareNoticeSeen() {
+        dataStore.edit { it[KEY_SEEN_RECAP_SHARE_NOTICE] = true }
+    }
+
     companion object {
         const val DEFAULT_REMINDER_HOUR = 20
         const val DEFAULT_REMINDER_MINUTE = 0
@@ -398,6 +437,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             com.ayomidade.journal.android.letters.LetterConstants.DEFAULT_NOTIFICATION_MINUTE
         const val DEFAULT_WEEKLY_REVIEW_HOUR = UserSettings.DEFAULT_WEEKLY_REVIEW_HOUR
         const val DEFAULT_WEEKLY_REVIEW_MINUTE = UserSettings.DEFAULT_WEEKLY_REVIEW_MINUTE
+        const val DEFAULT_YEAR_RECAP_HOUR = UserSettings.DEFAULT_YEAR_RECAP_HOUR
+        const val DEFAULT_YEAR_RECAP_MINUTE = UserSettings.DEFAULT_YEAR_RECAP_MINUTE
 
         private val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         private val KEY_ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
@@ -449,6 +490,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_LAST_WEEKLY_REVIEW_NOTIF_DATE = stringPreferencesKey("last_weekly_review_notif_date")
         private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
         private val KEY_LITE_MODE_OVERRIDE = booleanPreferencesKey("lite_mode_override")
+        private val KEY_YEAR_RECAP_NOTIF_ENABLED = booleanPreferencesKey("year_recap_notif_enabled")
+        private val KEY_YEAR_RECAP_NOTIF_HOUR = intPreferencesKey("year_recap_notif_hour")
+        private val KEY_YEAR_RECAP_NOTIF_MINUTE = intPreferencesKey("year_recap_notif_minute")
+        private val KEY_LAST_YEAR_RECAP_NOTIF_YEAR = intPreferencesKey("last_year_recap_notif_year")
+        private val KEY_SEEN_RECAP_SHARE_NOTICE = booleanPreferencesKey("seen_recap_share_notice")
+        private val KEY_YEARLY_BACKUP_COUNTS = stringPreferencesKey("yearly_backup_counts")
 
         fun encodeDays(days: Set<Int>): String =
             days.filter { it in 1..7 }.sorted().joinToString(",")
@@ -483,6 +530,27 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 .map { it.trim() }
                 .filter { ISO_DATE_REGEX.matches(it) }
                 .toSortedSet()
+        }
+
+        fun encodeYearCounts(counts: Map<Int, Int>): String =
+            counts.entries
+                .filter { it.key in 1970..2200 && it.value > 0 }
+                .sortedBy { it.key }
+                .joinToString(",") { "${it.key}:${it.value}" }
+
+        fun decodeYearCounts(raw: String?): Map<Int, Int> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            val result = linkedMapOf<Int, Int>()
+            for (token in raw.split(",")) {
+                val parts = token.trim().split(":")
+                if (parts.size != 2) continue
+                val year = parts[0].toIntOrNull() ?: continue
+                val count = parts[1].toIntOrNull() ?: continue
+                if (year in 1970..2200 && count > 0) {
+                    result[year] = count
+                }
+            }
+            return result
         }
     }
 }

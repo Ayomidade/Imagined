@@ -29,10 +29,19 @@ data class EditorRoute(
 )
 
 @Serializable
-data class InsightsRoute(val openPatterns: Boolean = false)
+data class InsightsRoute(
+    val openPatterns: Boolean = false,
+    val openYear: Boolean = false,
+)
 
 @Serializable
 data object WeeklyReviewRoute
+
+@Serializable
+data class YearReviewRoute(val year: Int)
+
+@Serializable
+data class YearRecapShareRoute(val year: Int)
 
 @Serializable
 data object TemplatesRoute

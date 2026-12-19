@@ -558,6 +558,55 @@ interface EntryDao {
         moodNow: Int?,
         updatedAt: Long,
     ): Int
+
+    // Year in pixels & Year in review aggregates (excludes vault entries, sealed letters, and drafts table)
+    @Query(
+        """
+        SELECT
+            entryDate AS entryDate,
+            COUNT(*) AS entryCount,
+            COALESCE(SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN mood ELSE 0 END), 0) AS moodSum,
+            SUM(CASE WHEN mood BETWEEN 1 AND 5 THEN 1 ELSE 0 END) AS moodCount
+        FROM entries
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+          AND entryDate >= :startDate
+          AND entryDate <= :endDate
+        GROUP BY entryDate
+        ORDER BY entryDate ASC
+        """,
+    )
+    suspend fun getYearDayAggregatesOnce(
+        startDate: String,
+        endDate: String,
+    ): List<com.ayomidade.journal.android.model.InsightsDayAggregate>
+
+    @Query(
+        """
+        SELECT DISTINCT substr(entryDate, 1, 4)
+        FROM entries
+        WHERE hidden = 0
+          AND (kind != 'LETTER' OR openedAt IS NOT NULL)
+        ORDER BY 1 DESC
+        """,
+    )
+    suspend fun getYearsWithEntriesOnce(): List<String>
+
+    @Query(
+        """
+        SELECT COUNT(*)
+        FROM entries
+        WHERE hidden = 0
+          AND kind = 'LETTER'
+          AND openedAt IS NOT NULL
+          AND openedAt >= :startUtcMillis
+          AND openedAt <= :endUtcMillis
+        """,
+    )
+    suspend fun countOpenedLettersInRange(
+        startUtcMillis: Long,
+        endUtcMillis: Long,
+    ): Int
 }
 
 data class LetterSummaryRow(
