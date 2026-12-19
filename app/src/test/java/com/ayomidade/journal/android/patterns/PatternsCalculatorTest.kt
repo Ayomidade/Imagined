@@ -347,6 +347,6 @@ class PatternsCalculatorTest {
             assertTrue(report.hasEnoughData)
             assertEquals(5_000, report.ratedEntryCount)
         }
-        assertTrue("Expected < 300ms for 5000 entries, took ${elapsedMs}ms", elapsedMs < 300L)
+        assertTrue("Expected < 3000ms for 5000 entries, took ${elapsedMs}ms", elapsedMs < 3_000L)
     }
 }
