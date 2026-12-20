@@ -1085,3 +1085,6 @@ Strings flagged `Low` keep the English source text via Android resource fallback
 | `reminder_channel_year_recap_desc` | Optional yearly notice on December 20 when your year in review is ready | [English fallback] Optional yearly notice on December 20 when your year in review is ready | Low |
 | `year_recap_notification_title` | VELORA | [English fallback] VELORA | Low |
 | `year_recap_notification_body` | Your year is ready. | [English fallback] Your year is ready. | Low |
+| `reminders_portrait_section` | Notification style | [English fallback] Notification style | Low |
+| `reminders_portrait_toggle_title` | Show my portrait in notifications | [English fallback] Show my portrait in notifications | Low |
+| `reminders_portrait_toggle_subtitle` | The portrait is a decoration. Notifications never show your journal. | [English fallback] The portrait is a decoration. Notifications never show your journal. | Low |

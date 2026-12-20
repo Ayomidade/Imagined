@@ -15,10 +15,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.ayomidade.journal.android.MainActivity
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.perf.DevicePerformance
 
 /**
  * Builds and posts strictly generic, lock-screen-hidden reminder notifications.
  * Notifications never include journal entry titles, text, tags, counts, moods, or streaks.
+ *
+ * Every notification in the app is constructed through [buildNotification] so the silhouette
+ * small icon, brand accent color, lock-screen visibility, and optional portrait large icon are
+ * applied consistently.
  */
 object ReminderNotifications {
 
@@ -79,226 +84,236 @@ object ReminderNotifications {
         return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun buildWritingReminderNotification(context: Context): Notification {
+    /**
+     * Single shared notification builder used by every notification type in the app.
+     */
+    internal fun buildNotification(
+        context: Context,
+        channelId: String,
+        title: String,
+        body: String,
+        destination: String,
+        requestCode: Int,
+        category: String = NotificationCompat.CATEGORY_REMINDER,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification {
         val contentIntent = buildLaunchPendingIntent(
             context = context,
-            destination = ReminderContract.DESTINATION_NEW_ENTRY,
-            requestCode = ReminderContract.REQUEST_CODE_WRITING_CONTENT,
+            destination = destination,
+            requestCode = requestCode,
         )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_WRITING)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.reminder_writing_title))
-            .setContentText(context.getString(R.string.reminder_writing_body))
+            .setColor(ContextCompat.getColor(context, R.color.velora_notification_accent))
+            .setContentTitle(title)
+            .setContentText(body)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(category)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
-            .build()
+        if (showPortrait) {
+            NotificationBranding.getLargeIcon(context, isLiteMode)?.let { portrait ->
+                builder.setLargeIcon(portrait)
+            }
+        }
+        return builder.build()
     }
 
-    fun buildBackupReminderNotification(context: Context): Notification {
-        val contentIntent = buildLaunchPendingIntent(
-            context = context,
-            destination = ReminderContract.DESTINATION_SETTINGS,
-            requestCode = ReminderContract.REQUEST_CODE_BACKUP_CONTENT,
-        )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_BACKUP)
-            .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.reminder_backup_title))
-            .setContentText(context.getString(R.string.reminder_backup_body))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .build()
-    }
+    fun buildWritingReminderNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_WRITING,
+        title = context.getString(R.string.reminder_writing_title),
+        body = context.getString(R.string.reminder_writing_body),
+        destination = ReminderContract.DESTINATION_NEW_ENTRY,
+        requestCode = ReminderContract.REQUEST_CODE_WRITING_CONTENT,
+        category = NotificationCompat.CATEGORY_REMINDER,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun buildBackupReminderNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_BACKUP,
+        title = context.getString(R.string.reminder_backup_title),
+        body = context.getString(R.string.reminder_backup_body),
+        destination = ReminderContract.DESTINATION_SETTINGS,
+        requestCode = ReminderContract.REQUEST_CODE_BACKUP_CONTENT,
+        category = NotificationCompat.CATEGORY_REMINDER,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun buildBackupFailedNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_BACKUP,
+        title = context.getString(R.string.auto_backup_notif_failed_title),
+        body = context.getString(R.string.auto_backup_notif_failed_body),
+        destination = ReminderContract.DESTINATION_BACKUP_HEALTH,
+        requestCode = ReminderContract.REQUEST_CODE_BACKUP_HEALTH_CONTENT,
+        category = NotificationCompat.CATEGORY_STATUS,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun buildBackupNeedsAttentionNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_BACKUP,
+        title = context.getString(R.string.auto_backup_notif_attention_title),
+        body = context.getString(R.string.auto_backup_notif_attention_body),
+        destination = ReminderContract.DESTINATION_BACKUP_HEALTH,
+        requestCode = ReminderContract.REQUEST_CODE_BACKUP_HEALTH_CONTENT,
+        category = NotificationCompat.CATEGORY_STATUS,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun buildLetterReadyNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_LETTERS,
+        title = context.getString(R.string.letter_notification_title),
+        body = context.getString(R.string.letter_notification_body),
+        destination = ReminderContract.DESTINATION_LETTERS,
+        requestCode = ReminderContract.REQUEST_CODE_LETTER_CONTENT,
+        category = NotificationCompat.CATEGORY_REMINDER,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun buildWeeklyReviewNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_WEEKLY_REVIEW,
+        title = context.getString(R.string.weekly_review_notification_title),
+        body = context.getString(R.string.weekly_review_notification_body),
+        destination = ReminderContract.DESTINATION_WEEKLY_REVIEW,
+        requestCode = ReminderContract.REQUEST_CODE_WEEKLY_REVIEW_CONTENT,
+        category = NotificationCompat.CATEGORY_REMINDER,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun buildYearRecapNotification(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification = buildNotification(
+        context = context,
+        channelId = ReminderContract.CHANNEL_YEAR_RECAP,
+        title = context.getString(R.string.year_recap_notification_title),
+        body = context.getString(R.string.year_recap_notification_body),
+        destination = ReminderContract.DESTINATION_YEAR_RECAP,
+        requestCode = ReminderContract.REQUEST_CODE_YEAR_RECAP_CONTENT,
+        category = NotificationCompat.CATEGORY_REMINDER,
+        showPortrait = showPortrait,
+        isLiteMode = isLiteMode,
+    )
+
+    fun postWritingReminder(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_WRITING,
+        notification = buildWritingReminderNotification(context, showPortrait, isLiteMode),
+    )
+
+    fun postBackupReminder(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_BACKUP,
+        notification = buildBackupReminderNotification(context, showPortrait, isLiteMode),
+    )
+
+    fun postBackupFailed(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
+        notification = buildBackupFailedNotification(context, showPortrait, isLiteMode),
+    )
+
+    fun postBackupNeedsAttention(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
+        notification = buildBackupNeedsAttentionNotification(context, showPortrait, isLiteMode),
+    )
+
+    fun postLetterReady(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_LETTER,
+        notification = buildLetterReadyNotification(context, showPortrait, isLiteMode),
+    )
+
+    fun postWeeklyReview(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_WEEKLY_REVIEW,
+        notification = buildWeeklyReviewNotification(context, showPortrait, isLiteMode),
+    )
+
+    fun postYearRecap(
+        context: Context,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Boolean = postNotification(
+        context = context,
+        notificationId = ReminderContract.NOTIFICATION_ID_YEAR_RECAP,
+        notification = buildYearRecapNotification(context, showPortrait, isLiteMode),
+    )
 
     @SuppressLint("MissingPermission")
-    fun postWritingReminder(context: Context): Boolean {
+    private fun postNotification(
+        context: Context,
+        notificationId: Int,
+        notification: Notification,
+    ): Boolean {
         ensureChannels(context)
         if (!hasNotificationPermission(context)) return false
         return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_WRITING,
-                buildWritingReminderNotification(context),
-            )
-            true
-        }.getOrDefault(false)
-    }
-
-    @SuppressLint("MissingPermission")
-    fun postBackupReminder(context: Context): Boolean {
-        ensureChannels(context)
-        if (!hasNotificationPermission(context)) return false
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_BACKUP,
-                buildBackupReminderNotification(context),
-            )
-            true
-        }.getOrDefault(false)
-    }
-
-    fun buildBackupFailedNotification(context: Context): Notification {
-        val contentIntent = buildLaunchPendingIntent(
-            context = context,
-            destination = ReminderContract.DESTINATION_BACKUP_HEALTH,
-            requestCode = ReminderContract.REQUEST_CODE_BACKUP_HEALTH_CONTENT,
-        )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_BACKUP)
-            .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.auto_backup_notif_failed_title))
-            .setContentText(context.getString(R.string.auto_backup_notif_failed_body))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .build()
-    }
-
-    fun buildBackupNeedsAttentionNotification(context: Context): Notification {
-        val contentIntent = buildLaunchPendingIntent(
-            context = context,
-            destination = ReminderContract.DESTINATION_BACKUP_HEALTH,
-            requestCode = ReminderContract.REQUEST_CODE_BACKUP_HEALTH_CONTENT,
-        )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_BACKUP)
-            .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.auto_backup_notif_attention_title))
-            .setContentText(context.getString(R.string.auto_backup_notif_attention_body))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .build()
-    }
-
-    @SuppressLint("MissingPermission")
-    fun postBackupFailed(context: Context): Boolean {
-        ensureChannels(context)
-        if (!hasNotificationPermission(context)) return false
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
-                buildBackupFailedNotification(context),
-            )
-            true
-        }.getOrDefault(false)
-    }
-
-    @SuppressLint("MissingPermission")
-    fun postBackupNeedsAttention(context: Context): Boolean {
-        ensureChannels(context)
-        if (!hasNotificationPermission(context)) return false
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_BACKUP_STATUS,
-                buildBackupNeedsAttentionNotification(context),
-            )
-            true
-        }.getOrDefault(false)
-    }
-
-    fun buildLetterReadyNotification(context: Context): Notification {
-        val contentIntent = buildLaunchPendingIntent(
-            context = context,
-            destination = ReminderContract.DESTINATION_LETTERS,
-            requestCode = ReminderContract.REQUEST_CODE_LETTER_CONTENT,
-        )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_LETTERS)
-            .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.letter_notification_title))
-            .setContentText(context.getString(R.string.letter_notification_body))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .build()
-    }
-
-    @SuppressLint("MissingPermission")
-    fun postLetterReady(context: Context): Boolean {
-        ensureChannels(context)
-        if (!hasNotificationPermission(context)) return false
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_LETTER,
-                buildLetterReadyNotification(context),
-            )
-            true
-        }.getOrDefault(false)
-    }
-
-    fun buildWeeklyReviewNotification(context: Context): Notification {
-        val contentIntent = buildLaunchPendingIntent(
-            context = context,
-            destination = ReminderContract.DESTINATION_WEEKLY_REVIEW,
-            requestCode = ReminderContract.REQUEST_CODE_WEEKLY_REVIEW_CONTENT,
-        )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_WEEKLY_REVIEW)
-            .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.weekly_review_notification_title))
-            .setContentText(context.getString(R.string.weekly_review_notification_body))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .build()
-    }
-
-    @SuppressLint("MissingPermission")
-    fun postWeeklyReview(context: Context): Boolean {
-        ensureChannels(context)
-        if (!hasNotificationPermission(context)) return false
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_WEEKLY_REVIEW,
-                buildWeeklyReviewNotification(context),
-            )
-            true
-        }.getOrDefault(false)
-    }
-
-    fun buildYearRecapNotification(context: Context): Notification {
-        val contentIntent = buildLaunchPendingIntent(
-            context = context,
-            destination = ReminderContract.DESTINATION_YEAR_RECAP,
-            requestCode = ReminderContract.REQUEST_CODE_YEAR_RECAP_CONTENT,
-        )
-        return NotificationCompat.Builder(context, ReminderContract.CHANNEL_YEAR_RECAP)
-            .setSmallIcon(R.drawable.ic_notification_velora)
-            .setContentTitle(context.getString(R.string.year_recap_notification_title))
-            .setContentText(context.getString(R.string.year_recap_notification_body))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .build()
-    }
-
-    @SuppressLint("MissingPermission")
-    fun postYearRecap(context: Context): Boolean {
-        ensureChannels(context)
-        if (!hasNotificationPermission(context)) return false
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(
-                ReminderContract.NOTIFICATION_ID_YEAR_RECAP,
-                buildYearRecapNotification(context),
-            )
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
             true
         }.getOrDefault(false)
     }

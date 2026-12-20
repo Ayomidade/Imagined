@@ -7,6 +7,7 @@ import com.ayomidade.journal.android.VeloraApplication
 import com.ayomidade.journal.android.data.local.BackupDestinationRepository
 import com.ayomidade.journal.android.data.local.SettingsRepository
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.perf.DevicePerformance
 import com.ayomidade.journal.android.reminders.ReminderNotifications
 import com.ayomidade.journal.android.security.BackupPassphraseStore
 import com.ayomidade.journal.android.security.LockGateState
@@ -28,6 +29,9 @@ class AutomaticBackupWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as? VeloraApplication)?.container
             ?: return Result.failure()
+        val settings = container.settingsRepository.settings.first()
+        val showPortrait = settings.showNotificationPortrait
+        val isLiteMode = DevicePerformance.resolveLiteMode(settings.liteModeOverride, applicationContext)
         return execute(
             settingsRepository = container.settingsRepository,
             passphraseStore = container.backupPassphraseStore,
@@ -35,9 +39,15 @@ class AutomaticBackupWorker(
             destinationManagerProvider = { container.backupDestinationManager },
             runAttemptCount = runAttemptCount,
             todayIsoProvider = { CalendarDate.today().toIsoString() },
-            postReminder = { ReminderNotifications.postBackupReminder(applicationContext) },
-            postNeedsAttention = { ReminderNotifications.postBackupNeedsAttention(applicationContext) },
-            postFailed = { ReminderNotifications.postBackupFailed(applicationContext) },
+            postReminder = {
+                ReminderNotifications.postBackupReminder(applicationContext, showPortrait, isLiteMode)
+            },
+            postNeedsAttention = {
+                ReminderNotifications.postBackupNeedsAttention(applicationContext, showPortrait, isLiteMode)
+            },
+            postFailed = {
+                ReminderNotifications.postBackupFailed(applicationContext, showPortrait, isLiteMode)
+            },
             onFinished = {
                 if (container.appLockManager.gateState.value !is LockGateState.Unlocked) {
                     container.clearBackgroundSensitiveCaches()

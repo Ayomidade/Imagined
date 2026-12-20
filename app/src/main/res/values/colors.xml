@@ -2,6 +2,8 @@
 <resources>
     <!-- Window and splash background referenced by themes.xml -->
     <color name="velora_midnight">#FF101126</color>
+    <!-- Brand accent color applied to notifications -->
+    <color name="velora_notification_accent">#FF713BCE</color>
 
     <!-- Quick capture widget (light theme) -->
     <color name="widget_bg">#FFF6F5FC</color>

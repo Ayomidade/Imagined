@@ -92,6 +92,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 lastYearRecapNotificationYear = prefs[KEY_LAST_YEAR_RECAP_NOTIF_YEAR],
                 hasSeenRecapShareNotice = prefs[KEY_SEEN_RECAP_SHARE_NOTICE] ?: false,
                 yearlyBackupCounts = decodeYearCounts(prefs[KEY_YEARLY_BACKUP_COUNTS]),
+                showNotificationPortrait = prefs[KEY_SHOW_NOTIFICATION_PORTRAIT] ?: true,
             )
         }
 
@@ -197,6 +198,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         weeklyReviewNotificationEnabled: Boolean? = null,
         weeklyReviewNotificationHour: Int? = null,
         weeklyReviewNotificationMinute: Int? = null,
+        showNotificationPortrait: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             themeMode?.let { prefs[KEY_THEME_MODE] = it.storageValue }
@@ -221,6 +223,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             weeklyReviewNotificationEnabled?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_ENABLED] = it }
             weeklyReviewNotificationHour?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_HOUR] = it.coerceIn(0, 23) }
             weeklyReviewNotificationMinute?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_MINUTE] = it.coerceIn(0, 59) }
+            showNotificationPortrait?.let { prefs[KEY_SHOW_NOTIFICATION_PORTRAIT] = it }
         }
     }
 
@@ -428,6 +431,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_SEEN_RECAP_SHARE_NOTICE] = true }
     }
 
+    suspend fun setShowNotificationPortrait(show: Boolean) {
+        dataStore.edit { it[KEY_SHOW_NOTIFICATION_PORTRAIT] = show }
+    }
+
     companion object {
         const val DEFAULT_REMINDER_HOUR = 20
         const val DEFAULT_REMINDER_MINUTE = 0
@@ -496,6 +503,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_LAST_YEAR_RECAP_NOTIF_YEAR = intPreferencesKey("last_year_recap_notif_year")
         private val KEY_SEEN_RECAP_SHARE_NOTICE = booleanPreferencesKey("seen_recap_share_notice")
         private val KEY_YEARLY_BACKUP_COUNTS = stringPreferencesKey("yearly_backup_counts")
+        private val KEY_SHOW_NOTIFICATION_PORTRAIT = booleanPreferencesKey("show_notification_portrait")
 
         fun encodeDays(days: Set<Int>): String =
             days.filter { it in 1..7 }.sorted().joinToString(",")

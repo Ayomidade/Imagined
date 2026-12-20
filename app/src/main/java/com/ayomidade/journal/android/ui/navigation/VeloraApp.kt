@@ -1265,6 +1265,11 @@ private fun UnlockedJournalShell(
                                     container.settingsRepository.setYearRecapNotificationTime(hour, minute)
                                 }
                             },
+                            onSetShowNotificationPortrait = { show ->
+                                scope.launch {
+                                    container.settingsRepository.setShowNotificationPortrait(show)
+                                }
+                            },
                         )
                     }
 

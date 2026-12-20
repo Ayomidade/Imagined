@@ -10,7 +10,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,13 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -77,9 +76,6 @@ import com.ayomidade.journal.android.ui.theme.VeloraMidnight
 import com.ayomidade.journal.android.ui.theme.VeloraPureWhite
 import com.ayomidade.journal.android.ui.theme.VeloraPurple
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Applies a subtle tactile scale-down while pressed, disabled when reduced motion is active.
@@ -299,8 +295,8 @@ fun VeloraPortraitAvatar(
 }
 
 /**
- * Lightweight abstract VELORA emblem inspired by a personal orbital universe and expressive ribbon.
- * Used across headers, navigation rail, and secondary screens without repeating the literal portrait.
+ * Displays the VELORA launcher artwork on the Midnight tile background (#101126), cropped
+ * 1.5x like the adaptive launcher icon inside a rounded square (framed) or circle (unframed).
  */
 @Composable
 fun VeloraEmblem(
@@ -316,95 +312,21 @@ fun VeloraEmblem(
         modifier
     }
 
-    val containerModifier = if (framed) {
-        semanticsModifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF1A1D42), VeloraMidnight),
-                ),
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        VeloraLavender.copy(alpha = 0.45f),
-                        VeloraBlue.copy(alpha = 0.25f),
-                    ),
-                ),
-                shape = RoundedCornerShape(size * 0.28f),
-            )
-    } else {
-        semanticsModifier.size(size)
-    }
+    val shape = if (framed) RoundedCornerShape(size * 0.28f) else CircleShape
+    val containerModifier = semanticsModifier
+        .size(size)
+        .clip(shape)
+        .background(VeloraMidnight)
 
     Box(modifier = containerModifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(if (framed) size * 0.72f else size)) {
-            val w = this.size.width
-            val h = this.size.height
-            val cx = w / 2f
-            val cy = h / 2f
-            val r = minOf(w, h) * 0.44f
-
-            // Soft inner aura
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        VeloraPurple.copy(alpha = 0.45f),
-                        VeloraBlue.copy(alpha = 0.12f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(cx, cy),
-                    radius = r * 1.15f,
-                ),
-                radius = r * 1.15f,
-            )
-
-            // Outer expressive orbital arc
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        VeloraPurple,
-                        VeloraBlue,
-                        VeloraLavender,
-                        VeloraPurple,
-                    ),
-                ),
-                startAngle = -35f,
-                sweepAngle = 290f,
-                useCenter = false,
-                topLeft = Offset(cx - r, cy - r),
-                size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
-                style = Stroke(width = (r * 0.22f).coerceAtLeast(2.2f), cap = StrokeCap.Round),
-            )
-
-            // Inner stylized V ribbon arc
-            val innerPath = androidx.compose.ui.graphics.Path().apply {
-                moveTo(cx - r * 0.44f, cy - r * 0.22f)
-                quadraticTo(cx - r * 0.14f, cy + r * 0.18f, cx, cy + r * 0.48f)
-                quadraticTo(cx + r * 0.18f, cy + r * 0.08f, cx + r * 0.46f, cy - r * 0.30f)
-            }
-            drawPath(
-                path = innerPath,
-                brush = Brush.linearGradient(
-                    colors = listOf(VeloraLavender, VeloraPureWhite, VeloraAmber),
-                    start = Offset(cx - r * 0.4f, cy - r * 0.2f),
-                    end = Offset(cx + r * 0.4f, cy - r * 0.3f),
-                ),
-                style = Stroke(width = (r * 0.20f).coerceAtLeast(2f), cap = StrokeCap.Round),
-            )
-
-            // Warm amber spark
-            val angleRad = -55.0 * PI / 180.0
-            val sx = cx + (r * 0.92f * cos(angleRad)).toFloat()
-            val sy = cy + (r * 0.92f * sin(angleRad)).toFloat()
-            drawCircle(
-                color = VeloraAmber,
-                radius = (r * 0.15f).coerceAtLeast(1.8f),
-                center = Offset(sx, sy),
-            )
-        }
+        Image(
+            painter = painterResource(R.drawable.velora_icon_foreground),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .scale(1.5f),
+        )
     }
 }
 

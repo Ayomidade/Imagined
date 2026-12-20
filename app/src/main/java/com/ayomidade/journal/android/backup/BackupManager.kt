@@ -769,6 +769,7 @@ class BackupManager(
             weeklyReviewNotificationEnabled = restored?.weeklyReviewNotificationEnabled,
             weeklyReviewNotificationHour = restored?.weeklyReviewNotificationHour,
             weeklyReviewNotificationMinute = restored?.weeklyReviewNotificationMinute,
+            showNotificationPortrait = restored?.showNotificationPortrait,
         )
     }
 
@@ -885,6 +886,7 @@ class BackupManager(
                 weeklyReviewNotificationEnabled = settings.weeklyReviewNotificationEnabled,
                 weeklyReviewNotificationHour = settings.weeklyReviewNotificationHour,
                 weeklyReviewNotificationMinute = settings.weeklyReviewNotificationMinute,
+                showNotificationPortrait = settings.showNotificationPortrait,
             ),
         )
         return manifest to data

@@ -478,6 +478,9 @@
     <string name="reminders_channel_settings_title">System notification settings</string>
     <string name="reminders_channel_settings_subtitle">Adjust sound, vibration, or lock screen visibility in Android.</string>
     <string name="reminders_privacy_note">Reminder notifications are hidden on the lock screen and never show entry titles, text, counts, or streaks.</string>
+    <string name="reminders_portrait_section">Notification style</string>
+    <string name="reminders_portrait_toggle_title">Show my portrait in notifications</string>
+    <string name="reminders_portrait_toggle_subtitle">The portrait is a decoration. Notifications never show your journal.</string>
 
     <string name="settings_reminders_title">Reminders</string>
     <string name="settings_reminders_subtitle_off">Off</string>

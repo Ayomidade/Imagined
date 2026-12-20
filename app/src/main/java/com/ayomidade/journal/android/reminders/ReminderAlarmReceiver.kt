@@ -7,6 +7,7 @@ import com.ayomidade.journal.android.backup.BackupReminderPolicy
 import com.ayomidade.journal.android.data.local.SettingsRepository
 import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.perf.DevicePerformance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,7 +77,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             val today = CalendarDate(now.year, now.monthValue, now.dayOfMonth)
             val alreadyWroteToday = settings.writtenTodayDateIso == today.toIsoString()
             val posted = if (!alreadyWroteToday) {
-                ReminderNotifications.postWritingReminder(context)
+                ReminderNotifications.postWritingReminder(
+                    context = context,
+                    showPortrait = settings.showNotificationPortrait,
+                    isLiteMode = DevicePerformance.resolveLiteMode(settings.liteModeOverride, context),
+                )
             } else {
                 false
             }
@@ -112,7 +117,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             )
             val alreadyNotifiedToday = settings.lastBackupNotificationDateIso == todayIso
             val posted = if (isDue && !alreadyNotifiedToday) {
-                ReminderNotifications.postBackupReminder(context).also { sent ->
+                ReminderNotifications.postBackupReminder(
+                    context = context,
+                    showPortrait = settings.showNotificationPortrait,
+                    isLiteMode = DevicePerformance.resolveLiteMode(settings.liteModeOverride, context),
+                ).also { sent ->
                     if (sent) {
                         settingsRepository.setLastBackupNotificationDate(todayIso)
                     }
@@ -148,7 +157,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             val alreadyNotifiedToday = settings.lastLetterNotificationDateIso == todayIso
             var nextLastNotified = settings.lastLetterNotificationDateIso
             val posted = if (hasDueLetter && !alreadyNotifiedToday) {
-                ReminderNotifications.postLetterReady(context).also { sent ->
+                ReminderNotifications.postLetterReady(
+                    context = context,
+                    showPortrait = settings.showNotificationPortrait,
+                    isLiteMode = DevicePerformance.resolveLiteMode(settings.liteModeOverride, context),
+                ).also { sent ->
                     if (sent) {
                         settingsRepository.setLastLetterNotificationDate(todayIso)
                         nextLastNotified = todayIso
@@ -181,7 +194,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             val todayIso = CalendarDate(now.year, now.monthValue, now.dayOfMonth).toIsoString()
             val alreadyNotifiedToday = settings.lastWeeklyReviewNotificationDateIso == todayIso
             val posted = if (!alreadyNotifiedToday) {
-                ReminderNotifications.postWeeklyReview(context).also { sent ->
+                ReminderNotifications.postWeeklyReview(
+                    context = context,
+                    showPortrait = settings.showNotificationPortrait,
+                    isLiteMode = DevicePerformance.resolveLiteMode(settings.liteModeOverride, context),
+                ).also { sent ->
                     if (sent) {
                         settingsRepository.setLastWeeklyReviewNotificationDate(todayIso)
                     }
@@ -211,7 +228,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             val targetYear = now.year
             val alreadyNotified = settings.lastYearRecapNotificationYear == targetYear
             val posted = if (!alreadyNotified) {
-                ReminderNotifications.postYearRecap(context).also { sent ->
+                ReminderNotifications.postYearRecap(
+                    context = context,
+                    showPortrait = settings.showNotificationPortrait,
+                    isLiteMode = DevicePerformance.resolveLiteMode(settings.liteModeOverride, context),
+                ).also { sent ->
                     if (sent) {
                         settingsRepository.setLastYearRecapNotificationYear(targetYear)
                     }

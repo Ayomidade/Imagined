@@ -2,23 +2,15 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- Crisp monochrome Velora orbital arc, V ribbon, and spark for status bar notifications -->
-    <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:pathData="M19.37,6.84 A9,9 0 1,1 13.56,3.14" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M8.1,9.9 Q10.7,13.6 12,16.2 Q13.6,12.7 16.1,9.2" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M17.2,3.7 A1.35,1.35 0 1,0 17.2,6.4 A1.35,1.35 0 1,0 17.2,3.7 Z" />
+    android:viewportWidth="66"
+    android:viewportHeight="66">
+    <!-- Single-color portrait medallion silhouette matching ic_launcher_monochrome, cropped to fill 24dp -->
+    <group
+        android:translateX="-21"
+        android:translateY="-21">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z M54,28 A26,26 0 1,1 54,80 A26,26 0 1,1 54,28 Z M54,35.5 A10.5,10.5 0 1,0 54,56.5 A10.5,10.5 0 1,0 54,35.5 Z M36,71.5 C36,62.2 44.1,58.5 54,58.5 C63.9,58.5 72,62.2 72,71.5 C67.4,76.3 61.0,79.2 54,79.2 C47.0,79.2 40.6,76.3 36,71.5 Z" />
+    </group>
 </vector>

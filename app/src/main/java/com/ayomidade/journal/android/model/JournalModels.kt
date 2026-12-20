@@ -215,6 +215,8 @@ data class UserSettings(
     val hasSeenRecapShareNotice: Boolean = false,
     /** Local-only backup counts per calendar year (counts only, never exported). */
     val yearlyBackupCounts: Map<Int, Int> = emptyMap(),
+    /** Whether notifications include the decorative circular portrait large icon; exported in backup settings. */
+    val showNotificationPortrait: Boolean = true,
 ) {
     companion object {
         val DEFAULT_REMINDER_DAYS: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)

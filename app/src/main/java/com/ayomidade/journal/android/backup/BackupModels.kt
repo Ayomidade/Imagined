@@ -99,6 +99,7 @@ data class BackupSettings(
     val weeklyReviewNotificationEnabled: Boolean? = null,
     val weeklyReviewNotificationHour: Int? = null,
     val weeklyReviewNotificationMinute: Int? = null,
+    val showNotificationPortrait: Boolean? = null,
 )
 
 @Serializable
