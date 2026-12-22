@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.BuildConfig
 import com.ayomidade.journal.android.R
-import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
+import com.ayomidade.journal.android.ui.components.VeloraEmblem
 import com.ayomidade.journal.android.ui.components.VeloraWordmark
 import com.ayomidade.journal.android.ui.settings.SettingsActionRow
 import com.ayomidade.journal.android.ui.settings.SettingsDivider
@@ -103,9 +103,9 @@ fun AboutScreen(
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        VeloraPortraitAvatar(
+                        VeloraEmblem(
                             size = 84.dp,
-                            showGlowRing = true,
+                            framed = false,
                             decorative = true,
                         )
                         Spacer(modifier = Modifier.height(14.dp))

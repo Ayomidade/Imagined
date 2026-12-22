@@ -2,15 +2,27 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="66"
-    android:viewportHeight="66">
-    <!-- Single-color portrait medallion silhouette matching ic_launcher_monochrome, cropped to fill 24dp -->
+    android:viewportWidth="642"
+    android:viewportHeight="642">
     <group
-        android:translateX="-21"
-        android:translateY="-21">
+        android:translateX="-191"
+        android:translateY="-191">
+        <!-- Ring arc -->
         <path
-            android:fillColor="#FFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z M54,28 A26,26 0 1,1 54,80 A26,26 0 1,1 54,28 Z M54,35.5 A10.5,10.5 0 1,0 54,56.5 A10.5,10.5 0 1,0 54,35.5 Z M36,71.5 C36,62.2 44.1,58.5 54,58.5 C63.9,58.5 72,62.2 72,71.5 C67.4,76.3 61.0,79.2 54,79.2 C47.0,79.2 40.6,76.3 36,71.5 Z" />
+            android:pathData="M776.6,388.6 A292,292 0 1,1 635.4,247.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="58" />
+        <!-- Spark core (no halo) -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M670,306 A48,48 0 1,0 766,306 A48,48 0 1,0 670,306 Z" />
+        <!-- Centered V monogram -->
+        <path
+            android:pathData="M382,404 L512,626 L642,404"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="70" />
     </group>
 </vector>

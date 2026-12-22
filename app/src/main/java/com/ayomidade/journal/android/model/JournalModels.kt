@@ -115,6 +115,8 @@ data class EntryAttachmentCounts(
 data class MediaStorageStats(
     val attachmentCount: Int = 0,
     val totalBytes: Long = 0L,
+    val audioCount: Int = 0,
+    val audioBytes: Long = 0L,
 )
 
 enum class ThemeMode(val storageValue: String) {
@@ -217,6 +219,17 @@ data class UserSettings(
     val yearlyBackupCounts: Map<Int, Int> = emptyMap(),
     /** Whether notifications include the decorative circular portrait large icon; exported in backup settings. */
     val showNotificationPortrait: Boolean = true,
+    /** Whether the user has completed or skipped the 6-card onboarding tour; exported in backup settings. */
+    val hasSeenTour: Boolean = false,
+    /** Whether the one-time update card for existing users has been dismissed or opened; exported in backup settings. */
+    val hasSeenTourUpdateCard: Boolean = false,
+    /** Local-only flag set on fresh PIN setup so the tour opens after the optional restore step. */
+    val pendingInitialTour: Boolean = false,
+    /** Local-only flag remembering whether a personal picture existed before the last Replace restore. */
+    val safetySnapshotHadProfilePicture: Boolean = false,
+    /** Local-only metadata for the encrypted personal picture on disk (exported via manifest in backup v6). */
+    val profilePictureSha256: String? = null,
+    val profilePictureUpdatedAt: Long = 0L,
 ) {
     companion object {
         val DEFAULT_REMINDER_DAYS: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)

@@ -145,7 +145,9 @@ interface AttachmentDao {
     @Query(
         """
         SELECT COUNT(*) AS attachmentCount,
-               COALESCE(SUM(a.byteSize), 0) AS totalBytes
+               COALESCE(SUM(a.byteSize), 0) AS totalBytes,
+               COALESCE(SUM(CASE WHEN a.type = 'audio' THEN 1 ELSE 0 END), 0) AS audioCount,
+               COALESCE(SUM(CASE WHEN a.type = 'audio' THEN a.byteSize ELSE 0 END), 0) AS audioBytes
         FROM attachments a
         LEFT JOIN entries e ON e.id = a.entryId
         WHERE a.state = 'ACTIVE'

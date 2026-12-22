@@ -35,7 +35,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,12 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.media.DefaultAvatar
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 import com.ayomidade.journal.android.ui.theme.LocalLiteMode
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
@@ -76,6 +79,11 @@ import com.ayomidade.journal.android.ui.theme.VeloraMidnight
 import com.ayomidade.journal.android.ui.theme.VeloraPureWhite
 import com.ayomidade.journal.android.ui.theme.VeloraPurple
 import java.util.Locale
+
+/**
+ * Provides the decoded personal picture [Bitmap] when set. Null falls back to [DefaultAvatar].
+ */
+val LocalProfilePicture = compositionLocalOf<Bitmap?> { null }
 
 /**
  * Applies a subtle tactile scale-down while pressed, disabled when reduced motion is active.
@@ -215,88 +223,8 @@ fun Modifier.veloraHeaderGlow(
 }
 
 /**
- * Renders the supplied VELORA portrait inside a circular frame with an optional soft gradient halo.
- * Reserved for signature brand moments (splash, lock screen, onboarding page 1, and About).
- */
-@Composable
-fun VeloraPortraitAvatar(
-    modifier: Modifier = Modifier,
-    size: Dp = 84.dp,
-    showGlowRing: Boolean = true,
-    decorative: Boolean = false,
-) {
-    val cd = if (decorative) null else stringResource(R.string.brand_portrait_cd)
-    val effectiveGlow = showGlowRing && !LocalLiteMode.current
-    val ringWidth = (size * 0.032f).coerceIn(2.dp, 3.5.dp)
-    val innerPadding = if (effectiveGlow) ringWidth + 2.dp else 0.dp
-    Box(
-        modifier = modifier
-            .size(size)
-            .then(
-                if (effectiveGlow) {
-                    Modifier.drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    VeloraPurple.copy(alpha = 0.42f),
-                                    VeloraBlue.copy(alpha = 0.18f),
-                                    Color.Transparent,
-                                ),
-                                center = center,
-                                radius = this.size.minDimension * 0.76f,
-                            ),
-                            radius = this.size.minDimension * 0.76f,
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .then(
-                    if (effectiveGlow) {
-                        Modifier
-                            .background(
-                                Brush.sweepGradient(
-                                    colors = listOf(
-                                        VeloraPurple,
-                                        VeloraBlue,
-                                        VeloraLavender,
-                                        VeloraAmber,
-                                        VeloraPurple,
-                                    ),
-                                ),
-                            )
-                            .padding(ringWidth)
-                            .clip(CircleShape)
-                            .background(VeloraMidnight)
-                            .padding(innerPadding - ringWidth)
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painter = painterResource(R.drawable.velora_portrait),
-                contentDescription = cd,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(size)
-                    .clip(CircleShape),
-            )
-        }
-    }
-}
-
-/**
- * Displays the VELORA launcher artwork on the Midnight tile background (#101126), cropped
- * 1.5x like the adaptive launcher icon inside a rounded square (framed) or circle (unframed).
+ * Displays the user's personal picture when set, or the default VELORA full-bleed vector mark
+ * clipped to a rounded square (framed) or circle (unframed).
  */
 @Composable
 fun VeloraEmblem(
@@ -318,15 +246,24 @@ fun VeloraEmblem(
         .clip(shape)
         .background(VeloraMidnight)
 
+    val customBitmap = LocalProfilePicture.current?.takeUnless { it.isRecycled }
     Box(modifier = containerModifier, contentAlignment = Alignment.Center) {
-        Image(
-            painter = painterResource(R.drawable.velora_icon_foreground),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .scale(1.5f),
-        )
+        if (customBitmap != null) {
+            val imageBitmap = remember(customBitmap) { customBitmap.asImageBitmap() }
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(DefaultAvatar.ICON_DRAWABLE_RES),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

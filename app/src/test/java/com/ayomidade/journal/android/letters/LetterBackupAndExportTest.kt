@@ -207,7 +207,7 @@ class LetterBackupAndExportTest {
 
         val target = newDevice { 1_765_100_000_000L }
         val parsed = target.backup.inspectFile(backupFile, pass.toCharArray())
-        assertEquals(5, parsed.manifest.formatVersion)
+        assertEquals(6, parsed.manifest.formatVersion)
         target.backup.applyRestore(parsed, RestoreMode.REPLACE, applyTheme = true)
 
         assertEquals(1, target.afterRestoreCalls.get())

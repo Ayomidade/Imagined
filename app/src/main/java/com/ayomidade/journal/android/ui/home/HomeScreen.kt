@@ -31,10 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Drafts
 import androidx.compose.material.icons.rounded.Edit
@@ -140,6 +142,7 @@ fun HomeScreen(
     onOpenBackupHealth: () -> Unit = onBackupNow,
     onOpenLetters: () -> Unit = {},
     onOpenYearReview: (Int) -> Unit = {},
+    onTakeTour: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -230,6 +233,11 @@ fun HomeScreen(
                     onDismissBackupReminder = viewModel::dismissBackupReminder,
                     onOpenLetters = onOpenLetters,
                     onOpenYearReview = onOpenYearReview,
+                    onTakeTour = {
+                        viewModel.dismissTourUpdateCard()
+                        onTakeTour()
+                    },
+                    onDismissTourCard = viewModel::dismissTourUpdateCard,
                 )
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -301,6 +309,11 @@ fun HomeScreen(
                 onDismissBackupReminder = viewModel::dismissBackupReminder,
                 onOpenLetters = onOpenLetters,
                 onOpenYearReview = onOpenYearReview,
+                onTakeTour = {
+                    viewModel.dismissTourUpdateCard()
+                    onTakeTour()
+                },
+                onDismissTourCard = viewModel::dismissTourUpdateCard,
             )
         }
     }
@@ -318,6 +331,7 @@ internal fun findTimelineIndexForDate(
     val targetGroupIndex = content.dayGroups.indexOfFirst { it.date <= targetDate }
         .let { if (it >= 0) it else content.dayGroups.lastIndex }
     var itemIndex = 0
+    if (content.showTourUpdateCard) itemIndex++
     if (content.showBackupReminder) itemIndex++
     if (content.pendingDraft != null) itemIndex++
     if (content.pinnedEntries.isNotEmpty()) itemIndex += 1 + content.pinnedEntries.size
@@ -460,6 +474,8 @@ private fun TimelineBody(
     onDismissBackupReminder: () -> Unit,
     onOpenLetters: () -> Unit,
     onOpenYearReview: (Int) -> Unit,
+    onTakeTour: () -> Unit,
+    onDismissTourCard: () -> Unit,
 ) {
     val today = (state as? HomeUiState.Content)?.today ?: CalendarDate.today()
     when (state) {
@@ -473,12 +489,19 @@ private fun TimelineBody(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = if (isTwoPane) 28.dp else 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (state.pendingDraft != null || state.promptOfTheDay != null) {
+                verticalArrangement = if (state.pendingDraft != null || state.promptOfTheDay != null || state.showTourUpdateCard) {
                     Arrangement.Top
                 } else {
                     Arrangement.Center
                 },
             ) {
+                if (state.showTourUpdateCard) {
+                    TourUpdateCard(
+                        onTakeTour = onTakeTour,
+                        onDismiss = onDismissTourCard,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
                 if (state.pendingDraft != null) {
                     DraftBannerCard(
                         draft = state.pendingDraft,
@@ -535,6 +558,15 @@ private fun TimelineBody(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (state.showTourUpdateCard) {
+                    item(key = "tour_update_card") {
+                        TourUpdateCard(
+                            onTakeTour = onTakeTour,
+                            onDismiss = onDismissTourCard,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        )
+                    }
+                }
                 if (state.showBackupReminder) {
                     item(key = "backup_reminder") {
                         BackupReminderCard(
@@ -1109,3 +1141,74 @@ private fun TwoPaneEmptyDetail(
         )
     }
 }
+
+@Composable
+private fun TourUpdateCard(
+    onTakeTour: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accents = LocalBrandAccents.current
+    Surface(
+        onClick = onTakeTour,
+        shape = RoundedCornerShape(18.dp),
+        color = accents.pageSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_tour_update_card"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Explore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_tour_update_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.home_tour_update_card_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.home_tour_update_card_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accents.accentText,
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("home_tour_update_dismiss"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.home_tour_update_card_dismiss_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+

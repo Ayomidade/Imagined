@@ -34,7 +34,7 @@ import com.ayomidade.journal.android.security.PinCheckResult
 import com.ayomidade.journal.android.security.PinHasher
 import com.ayomidade.journal.android.ui.components.PinDotsIndicator
 import com.ayomidade.journal.android.ui.components.PinKeypad
-import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
+import com.ayomidade.journal.android.ui.components.VeloraEmblem
 import com.ayomidade.journal.android.ui.components.VeloraWordmark
 import com.ayomidade.journal.android.ui.theme.ErrorDark
 import com.ayomidade.journal.android.ui.theme.MidnightContainer
@@ -99,7 +99,7 @@ fun LockScreen(
     AdaptivePinScaffold(
         modifier = modifier,
         header = {
-            VeloraPortraitAvatar(size = 76.dp, showGlowRing = true, decorative = true)
+            VeloraEmblem(size = 76.dp, framed = false, decorative = true)
             Spacer(modifier = Modifier.height(12.dp))
             VeloraWordmark(fontSize = 15.sp, letterSpacing = 4.sp, color = VeloraLavender)
             Spacer(modifier = Modifier.height(10.dp))

@@ -8,6 +8,7 @@ import com.ayomidade.journal.android.media.MediaException
 import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.PhotoProcessor
+import com.ayomidade.journal.android.media.RecordingSessionState
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.AttachmentState
 import com.ayomidade.journal.android.model.AttachmentType
@@ -200,10 +201,10 @@ class AttachmentRepository(
             }
             val length = tempFile.length()
             if (length > MediaLimits.MAX_AUDIO_BYTES) {
-                throw MediaException.TooLarge("Voice note exceeds 5 MB limit")
+                throw MediaException.TooLarge("Voice note exceeds 25 MB limit")
             }
             if (durationMs > MediaLimits.MAX_AUDIO_DURATION_MS) {
-                throw MediaException.AudioTooLong("Voice note exceeds 2 minute limit")
+                throw MediaException.AudioTooLong("Voice note exceeds 60 minute limit")
             }
             val draftKey = draftKeyOverride ?: Draft.keyFor(entryId, isVaultNew)
             if (attachmentDao.countActiveForOwner(entryId, draftKey) >= MediaLimits.MAX_ATTACHMENTS_PER_ENTRY) {
@@ -242,7 +243,100 @@ class AttachmentRepository(
             }
         } finally {
             mediaStore.overwriteAndDelete(tempFile)
+            val sessionDir = tempFile.parentFile
+            if (sessionDir != null &&
+                sessionDir.parentFile?.name == com.ayomidade.journal.android.media.AudioSegmentStore.DIR_SESSIONS
+            ) {
+                val stateFile = File(sessionDir, com.ayomidade.journal.android.media.AudioSegmentStore.STATE_FILE_NAME)
+                if (stateFile.isFile) {
+                    mediaStore.overwriteAndDelete(stateFile)
+                }
+                if (sessionDir.list().isNullOrEmpty()) {
+                    sessionDir.delete()
+                }
+            }
         }
+    }
+
+    /**
+     * Recovers an unfinished or unattached recording session by joining segments if needed,
+     * encrypting the audio into the encrypted media store, attaching it to the session's target
+     * entry/draft (or new entry draft if full/missing), and then overwriting and deleting temp files.
+     * If joining fails, keeps all segment files intact and rethrows so the user can retry later.
+     */
+    suspend fun recoverVoiceNoteSession(
+        session: RecordingSessionState,
+        segmentStore: com.ayomidade.journal.android.media.AudioSegmentStore = mediaStore.audioSegmentStore,
+        segmentJoiner: com.ayomidade.journal.android.media.SegmentJoiner =
+            com.ayomidade.journal.android.media.MediaMuxerSegmentJoiner(),
+    ): Attachment = withContext(ioDispatcher) {
+        ensureEnoughFreeSpace()
+        val sessionDir = segmentStore.sessionDir(session.sessionId)
+        val existingJoined = session.joinedFileName?.let { File(sessionDir, it) }
+            ?.takeIf { it.isFile && it.length() > 0L }
+
+        val targetFile: File
+        val durationMs: Long
+        if (existingJoined != null) {
+            targetFile = existingJoined
+            durationMs = session.accumulatedActiveMs.coerceIn(1L, MediaLimits.MAX_AUDIO_DURATION_MS)
+        } else {
+            val segments = segmentStore.listValidSegments(session)
+            if (segments.isEmpty()) {
+                segmentStore.overwriteAndDeleteSession(session.sessionId)
+                throw MediaException.IoError("No recoverable audio segments found")
+            }
+            val joinedFile = segmentStore.joinedOutputFile(session.sessionId)
+            val joinedDuration = try {
+                segmentJoiner.joinSegments(segments, joinedFile)
+            } catch (e: Throwable) {
+                // Keep all segments intact for retry on next launch.
+                runCatching {
+                    segmentStore.writeState(
+                        session.copy(status = com.ayomidade.journal.android.media.RecordingSessionStatus.NEEDS_JOIN.name),
+                    )
+                }
+                throw e
+            }
+            targetFile = joinedFile
+            durationMs = (if (session.accumulatedActiveMs > 0L) session.accumulatedActiveMs else joinedDuration)
+                .coerceIn(1L, MediaLimits.MAX_AUDIO_DURATION_MS)
+            runCatching {
+                segmentStore.writeState(
+                    session.copy(
+                        accumulatedActiveMs = durationMs,
+                        status = com.ayomidade.journal.android.media.RecordingSessionStatus.READY.name,
+                        joinedFileName = joinedFile.name,
+                    ),
+                )
+            }
+        }
+
+        val length = targetFile.length()
+        if (length > MediaLimits.MAX_AUDIO_BYTES) {
+            throw MediaException.TooLarge("Voice note exceeds 25 MB limit")
+        }
+
+        val resolvedDraftKey = when {
+            session.targetDraftKey != 0L -> session.targetDraftKey
+            else -> Draft.keyFor(session.targetEntryId, session.isVaultNew)
+        }
+        val attachment = addVoiceNoteFromTempFile(
+            entryId = session.targetEntryId,
+            tempFile = targetFile,
+            durationMs = durationMs,
+            isVaultNew = session.isVaultNew,
+            draftKeyOverride = resolvedDraftKey,
+        )
+        segmentStore.overwriteAndDeleteSession(session.sessionId)
+        attachment
+    }
+
+    suspend fun discardVoiceNoteSession(
+        sessionId: String,
+        segmentStore: com.ayomidade.journal.android.media.AudioSegmentStore = mediaStore.audioSegmentStore,
+    ) = withContext(ioDispatcher) {
+        segmentStore.overwriteAndDeleteSession(sessionId)
     }
 
     suspend fun markPendingDelete(attachmentId: Long) = withContext(ioDispatcher) {

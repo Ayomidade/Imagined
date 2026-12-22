@@ -18,7 +18,9 @@ import com.ayomidade.journal.android.patterns.PatternsRepository
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaKeyManager
 import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.media.ProfilePictureStore
 import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.media.VoiceNoteRecorderController
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.reminders.ReminderScheduler
 import com.ayomidade.journal.android.security.AppLockManager
@@ -87,6 +89,9 @@ class AppContainer(context: Context) {
     private val mediaStoreLazy = lazy { MediaStore(appContext, mediaKeyManager) }
     val mediaStore: MediaStore get() = mediaStoreLazy.value
 
+    private val profilePictureStoreLazy = lazy { ProfilePictureStore(appContext, mediaKeyManager) }
+    val profilePictureStore: ProfilePictureStore get() = profilePictureStoreLazy.value
+
     @Volatile
     private var liteModeActive: Boolean =
         com.ayomidade.journal.android.perf.DevicePerformance.isLowRamDevice(appContext)
@@ -110,8 +115,33 @@ class AppContainer(context: Context) {
         }
     }
 
-    private val voiceNotePlayerLazy = lazy { VoiceNotePlayer(appContext, mediaStore) }
+    @Volatile
+    var lastKnownShowNotificationPortrait: Boolean = true
+
+    private val voiceNotePlayerLazy = lazy {
+        VoiceNotePlayer(
+            context = appContext,
+            mediaStore = mediaStore,
+            isBlockedByRecording = {
+                voiceRecorderControllerLazy.isInitialized() &&
+                    voiceRecorderControllerLazy.value.isRecordingActive
+            },
+        )
+    }
     val voiceNotePlayer: VoiceNotePlayer get() = voiceNotePlayerLazy.value
+
+    private val voiceRecorderControllerLazy: Lazy<VoiceNoteRecorderController> = lazy {
+        VoiceNoteRecorderController.create(
+            context = appContext,
+            mediaStore = mediaStore,
+            onStopPlayback = {
+                if (voiceNotePlayerLazy.isInitialized()) {
+                    voiceNotePlayer.stop()
+                }
+            },
+        )
+    }
+    val voiceRecorderController: VoiceNoteRecorderController get() = voiceRecorderControllerLazy.value
 
     val attachmentRepository: AttachmentRepository by lazy {
         AttachmentRepository(
@@ -195,6 +225,7 @@ class AppContainer(context: Context) {
             mediaStore = mediaStore,
             attachmentRepository = attachmentRepository,
             mediaBitmapCache = mediaBitmapCache,
+            profilePictureStore = profilePictureStore,
             onAfterRestore = {
                 syncReminderMetadata()
                 val updatedSettings = settingsRepository.settings.first()
@@ -261,6 +292,9 @@ class AppContainer(context: Context) {
         if (mediaBitmapCacheLazy.isInitialized()) {
             mediaBitmapCache.clear()
         }
+        if (profilePictureStoreLazy.isInitialized()) {
+            profilePictureStore.clearMemoryCache()
+        }
         if (voiceNotePlayerLazy.isInitialized()) {
             voiceNotePlayer.stop()
         }
@@ -277,6 +311,9 @@ class AppContainer(context: Context) {
     fun onLocked() {
         if (mediaBitmapCacheLazy.isInitialized()) {
             mediaBitmapCache.clear()
+        }
+        if (profilePictureStoreLazy.isInitialized()) {
+            profilePictureStore.clearMemoryCache()
         }
         if (voiceNotePlayerLazy.isInitialized()) {
             voiceNotePlayer.stop()
@@ -303,6 +340,9 @@ class AppContainer(context: Context) {
     fun clearBackgroundSensitiveCaches() {
         if (mediaBitmapCacheLazy.isInitialized()) {
             mediaBitmapCache.clear()
+        }
+        if (profilePictureStoreLazy.isInitialized()) {
+            profilePictureStore.clearMemoryCache()
         }
         if (mediaKeyManagerLazy.isInitialized()) {
             mediaKeyManager.clearCachedKey()

@@ -28,11 +28,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.History
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
@@ -54,6 +57,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -76,6 +80,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.BuildConfig
@@ -86,7 +92,7 @@ import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.UserSettings
 import com.ayomidade.journal.android.model.WeekStart
 import com.ayomidade.journal.android.security.BiometricAvailability
-import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
+import com.ayomidade.journal.android.ui.components.VeloraEmblem
 import com.ayomidade.journal.android.ui.components.VeloraWordmark
 import com.ayomidade.journal.android.ui.reminders.formatReminderTime
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
@@ -100,6 +106,8 @@ fun SettingsScreen(
     attachmentCount: Int,
     usedMediaBytes: Long,
     freeSpaceBytes: Long,
+    audioCount: Int = 0,
+    audioBytes: Long = 0L,
     hasSafetySnapshot: Boolean,
     biometricAvailability: BiometricAvailability,
     isWideLayout: Boolean,
@@ -139,6 +147,12 @@ fun SettingsScreen(
     effectiveLiteMode: Boolean = false,
     isLowRamDevice: Boolean = false,
     onToggleLiteMode: (Boolean) -> Unit = {},
+    hasCustomProfilePicture: Boolean = false,
+    onUseDefaultProfilePicture: () -> Unit = {},
+    onChooseProfilePicture: () -> Unit = {},
+    onRemoveProfilePicture: () -> Unit = {},
+    onAddPictureShortcut: () -> Unit = {},
+    onTakeTour: () -> Unit = {},
 ) {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val biometricEnabledControl = biometricAvailability == BiometricAvailability.AVAILABLE
@@ -291,6 +305,14 @@ fun SettingsScreen(
                         onCheckedChange = onToggleLiteMode,
                         testTag = "settings_lite_mode_switch",
                     )
+                    SettingsDivider()
+                    YourPictureSettingsRow(
+                        hasCustomPicture = hasCustomProfilePicture,
+                        onUseDefault = onUseDefaultProfilePicture,
+                        onChoosePhoto = onChooseProfilePicture,
+                        onRemovePhoto = onRemoveProfilePicture,
+                        onAddShortcut = onAddPictureShortcut,
+                    )
                 }
             }
 
@@ -428,7 +450,21 @@ fun SettingsScreen(
                     attachmentCount = attachmentCount,
                     usedBytes = usedMediaBytes,
                     freeBytes = freeSpaceBytes,
+                    audioCount = audioCount,
+                    audioBytes = audioBytes,
                 )
+            }
+
+            item(key = "settings_help") {
+                SettingsSection(title = stringResource(R.string.settings_section_help)) {
+                    SettingsActionRow(
+                        icon = Icons.Outlined.Explore,
+                        title = stringResource(R.string.settings_take_tour_title),
+                        subtitle = stringResource(R.string.settings_take_tour_subtitle),
+                        onClick = onTakeTour,
+                        testTag = "settings_take_tour_row",
+                    )
+                }
             }
 
             item(key = "settings_about") {
@@ -439,9 +475,9 @@ fun SettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        VeloraPortraitAvatar(
+                        VeloraEmblem(
                             size = 54.dp,
-                            showGlowRing = true,
+                            framed = false,
                             decorative = true,
                         )
                         Spacer(modifier = Modifier.width(14.dp))
@@ -845,3 +881,122 @@ private fun WeekStartPickerRow(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun YourPictureSettingsRow(
+    hasCustomPicture: Boolean,
+    onUseDefault: () -> Unit,
+    onChoosePhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onAddShortcut: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("settings_your_picture_section"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val avatarCd = stringResource(R.string.settings_your_picture_avatar_cd)
+            VeloraEmblem(
+                modifier = Modifier.semantics { contentDescription = avatarCd },
+                size = 52.dp,
+                framed = false,
+                decorative = true,
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_your_picture_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(
+                        if (hasCustomPicture) {
+                            R.string.settings_your_picture_subtitle_custom
+                        } else {
+                            R.string.settings_your_picture_subtitle_default
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = !hasCustomPicture,
+                onClick = onUseDefault,
+                label = { Text(stringResource(R.string.settings_your_picture_default_option)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_picture_default_chip"),
+            )
+            FilterChip(
+                selected = hasCustomPicture,
+                onClick = onChoosePhoto,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoCamera,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                label = { Text(stringResource(R.string.settings_your_picture_choose_option)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_picture_choose_chip"),
+            )
+            if (hasCustomPicture) {
+                FilterChip(
+                    selected = false,
+                    onClick = onRemovePhoto,
+                    label = { Text(stringResource(R.string.settings_your_picture_remove_option)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_picture_remove_chip"),
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.profile_picture_privacy_line),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedButton(
+            onClick = onAddShortcut,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_picture_shortcut_button"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.AddToHomeScreen,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_your_picture_shortcut_button))
+        }
+
+        Text(
+            text = stringResource(R.string.settings_your_picture_shortcut_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+

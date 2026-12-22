@@ -228,7 +228,7 @@ class NotificationBrandingTest {
         val target = newTestDevice()
         assertTrue(target.settings.settings.first().showNotificationPortrait)
         val parsed = target.backup.inspectFile(backupFile, pass.toCharArray())
-        assertEquals(5, parsed.manifest.formatVersion)
+        assertEquals(6, parsed.manifest.formatVersion)
         target.backup.applyRestore(parsed, RestoreMode.REPLACE, applyTheme = true, applySettings = true)
         assertFalse(target.settings.settings.first().showNotificationPortrait)
 

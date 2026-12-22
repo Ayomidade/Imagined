@@ -128,6 +128,12 @@ object PrivacyProofInspector {
             Manifest.permission.RECEIVE_BOOT_COMPLETED ->
                 R.string.about_perm_boot_title to R.string.about_perm_boot_reason
 
+            Manifest.permission.FOREGROUND_SERVICE ->
+                R.string.privacy_perm_fgs_title to R.string.privacy_perm_fgs_reason
+
+            Manifest.permission.FOREGROUND_SERVICE_MICROPHONE ->
+                R.string.privacy_perm_fgs_mic_title to R.string.privacy_perm_fgs_mic_reason
+
             Manifest.permission.WAKE_LOCK ->
                 R.string.privacy_perm_wake_lock_title to R.string.privacy_perm_wake_lock_reason
 

@@ -283,9 +283,10 @@ object MarkdownExporter {
 
     fun formatVoiceNoteDuration(durationMs: Long?): String {
         val totalSeconds = ((durationMs ?: 0L).coerceAtLeast(0L) + 500L) / 1000L
-        val minutes = totalSeconds / 60L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
         val seconds = totalSeconds % 60L
-        return String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
+        return String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
     }
 
     fun moodLabel(mood: Mood): String = when (mood) {

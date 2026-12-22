@@ -1,5 +1,9 @@
 package com.ayomidade.journal.android.ui.navigation
 
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -84,9 +88,17 @@ import androidx.navigation.toRoute
 import com.ayomidade.journal.android.AppContainer
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.backup.BackupHealthEvaluator
+import com.ayomidade.journal.android.media.DefaultAvatar
+import com.ayomidade.journal.android.media.ProfilePictureProcessor
+import com.ayomidade.journal.android.media.ProfilePictureShortcut
+import com.ayomidade.journal.android.media.RecordingSessionState
+import com.ayomidade.journal.android.media.RecordingState
+import com.ayomidade.journal.android.media.ShortcutPinResult
+import com.ayomidade.journal.android.media.VoiceRecordingService
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.AttachmentType
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.MediaStorageStats
 import com.ayomidade.journal.android.model.PinToggleResult
 import com.ayomidade.journal.android.model.UserSettings
@@ -105,9 +117,9 @@ import com.ayomidade.journal.android.ui.backup.BackupHealthViewModel
 import com.ayomidade.journal.android.ui.backup.BackupViewModel
 import com.ayomidade.journal.android.ui.calendar.CalendarScreen
 import com.ayomidade.journal.android.ui.calendar.CalendarViewModel
+import com.ayomidade.journal.android.ui.components.LocalProfilePicture
 import com.ayomidade.journal.android.ui.components.VeloraEmblem
 import com.ayomidade.journal.android.ui.components.VeloraGradientFab
-import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
 import com.ayomidade.journal.android.ui.components.veloraAmbientBackground
 import com.ayomidade.journal.android.ui.detail.EntryDetailScreen
 import com.ayomidade.journal.android.ui.detail.EntryDetailViewModel
@@ -137,7 +149,11 @@ import com.ayomidade.journal.android.ui.lock.OnboardingScreen
 import com.ayomidade.journal.android.ui.lock.PinSetupScreen
 import com.ayomidade.journal.android.ui.lock.PostSetupRestoreScreen
 import com.ayomidade.journal.android.ui.lock.VeloraSplashOverlay
+import com.ayomidade.journal.android.ui.media.OngoingRecordingBanner
 import com.ayomidade.journal.android.ui.media.PhotoViewerScreen
+import com.ayomidade.journal.android.ui.media.RecoverVoiceNoteBanner
+import com.ayomidade.journal.android.ui.media.VoiceRecorderSheet
+import com.ayomidade.journal.android.ui.onboarding.OnboardingTourScreen
 import com.ayomidade.journal.android.ui.privacy.PrivacyProofScreen
 import com.ayomidade.journal.android.ui.reminders.ReminderSettingsScreen
 import com.ayomidade.journal.android.ui.search.SearchScreen
@@ -146,6 +162,7 @@ import com.ayomidade.journal.android.ui.security.DisablePersonalizedLearning
 import com.ayomidade.journal.android.ui.security.LocalAllowScreenshots
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.security.securePopupProperties
+import com.ayomidade.journal.android.ui.settings.ProfilePictureCropScreen
 import com.ayomidade.journal.android.ui.settings.SettingsScreen
 import com.ayomidade.journal.android.ui.tags.TagsScreen
 import com.ayomidade.journal.android.ui.tags.TagsViewModel
@@ -219,6 +236,22 @@ fun VeloraApp(
         container.setLiteModeActive(effectiveLiteMode)
     }
     var splashDismissed by rememberSaveable { mutableStateOf(false) }
+    val cachedProfilePicture by container.profilePictureStore.cachedBitmap.collectAsStateWithLifecycle()
+    val profilePictureRevision by container.profilePictureStore.revision.collectAsStateWithLifecycle()
+    val gateProfilePicture by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = isGateVisible,
+        key2 = profilePictureRevision,
+    ) {
+        value = if (isGateVisible) {
+            withContext(Dispatchers.IO) {
+                container.profilePictureStore.decodeFreshBitmapOrNull()
+            }
+        } else {
+            null
+        }
+    }
+    val activeProfilePicture = if (isGateVisible) gateProfilePicture else cachedProfilePicture
 
     VeloraTheme(
         darkTheme = if (isGateVisible) true else darkTheme,
@@ -226,7 +259,10 @@ fun VeloraApp(
         liteMode = effectiveLiteMode,
         appLanguage = settings.appLanguage,
     ) {
-        CompositionLocalProvider(LocalAllowScreenshots provides settings.allowScreenshots) {
+        CompositionLocalProvider(
+            LocalAllowScreenshots provides settings.allowScreenshots,
+            LocalProfilePicture provides activeProfilePicture,
+        ) {
             DisablePersonalizedLearning {
                 Box(modifier = Modifier.fillMaxSize()) {
             when (val current = gateState) {
@@ -238,7 +274,7 @@ fun VeloraApp(
                             .safeDrawingPadding(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        VeloraPortraitAvatar(size = 112.dp, showGlowRing = true, decorative = true)
+                        VeloraEmblem(size = 112.dp, framed = false, decorative = true)
                     }
                 }
                 LockGateState.Onboarding -> {
@@ -354,6 +390,11 @@ private fun UnlockedJournalShell(
     val storageStats by container.attachmentRepository.observeStorageStats().collectAsStateWithLifecycle(
         MediaStorageStats(attachmentCount = 0, totalBytes = 0L),
     )
+    val recordingState by container.voiceRecorderController.state.collectAsStateWithLifecycle()
+    val isRecorderSheetVisible by container.voiceRecorderController.isSheetVisible.collectAsStateWithLifecycle()
+    var showGlobalRecorderSheet by rememberSaveable { mutableStateOf(false) }
+    var recoverableSession by remember { mutableStateOf<RecordingSessionState?>(null) }
+    var isRecoveringAudio by remember { mutableStateOf(false) }
     val backupDestinations by container.backupDestinationRepository.observeAll()
         .collectAsStateWithLifecycle(emptyList())
     val backupHealth = remember(backupDestinations, settings.lastBackupAt) {
@@ -399,14 +440,62 @@ private fun UnlockedJournalShell(
         }
     }
 
+    val hasCustomProfilePicture by container.profilePictureStore.hasPicture.collectAsStateWithLifecycle()
+    var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isSavingCrop by remember { mutableStateOf(false) }
+    var cropErrorRes by remember { mutableStateOf<Int?>(null) }
+
+    val profilePhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        container.appLockManager.isExternalPickerActive = false
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val decoded = withContext(Dispatchers.IO) {
+                runCatching {
+                    ProfilePictureProcessor.decodeSourceForCrop(
+                        openStream = { context.contentResolver.openInputStream(uri) },
+                    )
+                }.getOrNull()
+            }
+            if (decoded == null) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.settings_your_picture_unreadable_error),
+                    duration = SnackbarDuration.Short,
+                )
+            } else {
+                cropErrorRes = null
+                pendingCropBitmap = decoded
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         calendarViewModel.activate()
         searchViewModel.activate()
         withContext(Dispatchers.IO) {
             runCatching {
+                container.profilePictureStore.loadIntoMemoryCache()
                 container.attachmentRepository.purgeExpiredPendingDeletes()
                 container.attachmentRepository.runOrphanCleanup()
                 container.syncReminderMetadata()
+            }
+        }
+        val orphanSession = withContext(Dispatchers.IO) {
+            runCatching {
+                container.mediaStore.audioSegmentStore.findRecoverableSession(
+                    container.voiceRecorderController.activeSessionId,
+                )
+            }.getOrNull()
+        }
+        recoverableSession = orphanSession
+    }
+
+    LaunchedEffect(settings.pendingInitialTour, settings.hasSeenTour) {
+        if (settings.pendingInitialTour && !settings.hasSeenTour) {
+            navController.navigate(OnboardingTourRoute) {
+                launchSingleTop = true
             }
         }
     }
@@ -449,6 +538,10 @@ private fun UnlockedJournalShell(
                 navController.navigate(YearReviewRoute(year = targetYear)) {
                     launchSingleTop = true
                 }
+            }
+            ReminderContract.DESTINATION_RECORDING -> {
+                onConsumePendingDestination()
+                showGlobalRecorderSheet = true
             }
             null -> Unit
         }
@@ -949,15 +1042,70 @@ private fun UnlockedJournalShell(
             ) { innerPadding ->
                 val enterFade = if (reducedMotion) EnterTransition.None else fadeIn(tween(180))
                 val exitFade = if (reducedMotion) ExitTransition.None else fadeOut(tween(150))
-                NavHost(
-                    navController = navController,
-                    startDestination = HomeRoute,
-                    enterTransition = { enterFade },
-                    exitTransition = { exitFade },
-                    popEnterTransition = { enterFade },
-                    popExitTransition = { exitFade },
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                ) {
+                val activeRec = recordingState as? RecordingState.Active
+                val showOngoingBanner = activeRec != null && !isRecorderSheetVisible
+                val pendingRecovery = recoverableSession
+                val showRecoveryBanner = pendingRecovery != null && activeRec == null
+                Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    if (showOngoingBanner && activeRec != null) {
+                        OngoingRecordingBanner(
+                            elapsedMs = activeRec.elapsedMs,
+                            isPaused = activeRec.isPaused,
+                            isWarning = activeRec.isWarning,
+                            onReturn = { showGlobalRecorderSheet = true },
+                            onStop = {
+                                VoiceRecordingService.sendAction(context, VoiceRecordingService.ACTION_STOP)
+                            },
+                        )
+                    }
+                    if (showRecoveryBanner && pendingRecovery != null) {
+                        RecoverVoiceNoteBanner(
+                            isBusy = isRecoveringAudio,
+                            onAttach = {
+                                if (!isRecoveringAudio) {
+                                    isRecoveringAudio = true
+                                    scope.launch {
+                                        try {
+                                            container.attachmentRepository.recoverVoiceNoteSession(pendingRecovery)
+                                            recoverableSession = null
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.media_recording_recovered_snackbar),
+                                            )
+                                        } catch (_: Exception) {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.media_recorder_join_failed),
+                                            )
+                                        } finally {
+                                            isRecoveringAudio = false
+                                        }
+                                    }
+                                }
+                            },
+                            onDiscard = {
+                                if (!isRecoveringAudio) {
+                                    isRecoveringAudio = true
+                                    scope.launch {
+                                        runCatching {
+                                            container.attachmentRepository.discardVoiceNoteSession(
+                                                pendingRecovery.sessionId,
+                                            )
+                                        }
+                                        recoverableSession = null
+                                        isRecoveringAudio = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    NavHost(
+                        navController = navController,
+                        startDestination = HomeRoute,
+                        enterTransition = { enterFade },
+                        exitTransition = { exitFade },
+                        popEnterTransition = { enterFade },
+                        popExitTransition = { exitFade },
+                        modifier = Modifier.weight(1f).fillMaxSize(),
+                    ) {
                     composable<HomeRoute> {
                         HomeScreen(
                             viewModel = homeViewModel,
@@ -1012,6 +1160,11 @@ private fun UnlockedJournalShell(
                             },
                             onOpenYearReview = { year ->
                                 navController.navigate(YearReviewRoute(year = year))
+                            },
+                            onTakeTour = {
+                                navController.navigate(OnboardingTourRoute) {
+                                    launchSingleTop = true
+                                }
                             },
                         )
                     }
@@ -1333,6 +1486,7 @@ private fun UnlockedJournalShell(
                             bitmapCache = container.mediaBitmapCache,
                             mediaStore = container.mediaStore,
                             voiceNotePlayer = container.voiceNotePlayer,
+                            voiceRecorderController = container.voiceRecorderController,
                             appLockManager = container.appLockManager,
                             photoColumns = photoColumns,
                             onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
@@ -1394,6 +1548,8 @@ private fun UnlockedJournalShell(
                             attachmentCount = storageStats.attachmentCount,
                             usedMediaBytes = storageStats.totalBytes,
                             freeSpaceBytes = freeSpaceBytes,
+                            audioCount = storageStats.audioCount,
+                            audioBytes = storageStats.audioBytes,
                             hasSafetySnapshot = hasSafetySnapshot,
                             biometricAvailability = biometricAvailability,
                             isWideLayout = useRail,
@@ -1492,6 +1648,64 @@ private fun UnlockedJournalShell(
                             onToggleLiteMode = { enabled ->
                                 scope.launch {
                                     container.settingsRepository.setLiteModeOverride(enabled)
+                                }
+                            },
+                            hasCustomProfilePicture = hasCustomProfilePicture,
+                            onUseDefaultProfilePicture = {
+                                if (hasCustomProfilePicture) {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            container.profilePictureStore.remove()
+                                        }
+                                        container.settingsRepository.setProfilePictureMetadata(null, 0L)
+                                        showMessage(R.string.settings_your_picture_removed_snackbar)
+                                    }
+                                }
+                            },
+                            onChooseProfilePicture = {
+                                container.appLockManager.isExternalPickerActive = true
+                                profilePhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            onRemoveProfilePicture = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        container.profilePictureStore.remove()
+                                    }
+                                    container.settingsRepository.setProfilePictureMetadata(null, 0L)
+                                    showMessage(R.string.settings_your_picture_removed_snackbar)
+                                }
+                            },
+                            onAddPictureShortcut = {
+                                scope.launch {
+                                    val shortcutBitmap = withContext(Dispatchers.IO) {
+                                        container.profilePictureStore.decodeFreshBitmapOrNull()
+                                            ?: DefaultAvatar.renderDefaultMarkBitmap(
+                                                context,
+                                                ProfilePictureProcessor.OUTPUT_SIZE_PX,
+                                            )
+                                    }
+                                    if (shortcutBitmap == null) {
+                                        showMessage(R.string.settings_your_picture_shortcut_unsupported)
+                                        return@launch
+                                    }
+                                    val result = ProfilePictureShortcut.requestPin(
+                                        context = context,
+                                        sourceBitmap = shortcutBitmap,
+                                        label = context.getString(R.string.shortcut_label_velora),
+                                    )
+                                    when (result) {
+                                        ShortcutPinResult.Requested ->
+                                            showMessage(R.string.settings_your_picture_shortcut_added)
+                                        ShortcutPinResult.Unsupported ->
+                                            showMessage(R.string.settings_your_picture_shortcut_unsupported)
+                                    }
+                                }
+                            },
+                            onTakeTour = {
+                                navController.navigate(OnboardingTourRoute) {
+                                    launchSingleTop = true
                                 }
                             },
                         )
@@ -1726,6 +1940,7 @@ private fun UnlockedJournalShell(
                             bitmapCache = container.mediaBitmapCache,
                             mediaStore = container.mediaStore,
                             voiceNotePlayer = container.voiceNotePlayer,
+                            voiceRecorderController = container.voiceRecorderController,
                             appLockManager = container.appLockManager,
                             photoColumns = photoColumns,
                             onOpenPhotoViewer = { photos, index -> viewerState = photos to index },
@@ -1779,8 +1994,172 @@ private fun UnlockedJournalShell(
                             },
                         )
                     }
+
+                    composable<OnboardingTourRoute> {
+                        OnboardingTourScreen(
+                            onSkip = {
+                                scope.launch {
+                                    container.settingsRepository.markTourCompletedOrSkipped()
+                                    navController.popBackStack()
+                                }
+                            },
+                            onFinishWriteFirstEntry = {
+                                scope.launch {
+                                    container.settingsRepository.markTourCompletedOrSkipped()
+                                    navController.popBackStack()
+                                    navController.navigate(EditorRoute(entryId = null)) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
+                            onOpenBackupHealth = {
+                                navController.navigate(BackupHealthRoute) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenPrivacyProof = {
+                                navController.navigate(PrivacyProofRoute) {
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    }
                 }
             }
+        }
+        }
+
+        // Handle recording completions/errors when no recorder sheet is open (e.g. stopped from notification,
+        // hit 60-minute cap, or low-space stop while locked/in background).
+        LaunchedEffect(recordingState, isRecorderSheetVisible) {
+            if (isRecorderSheetVisible) return@LaunchedEffect
+            when (val current = recordingState) {
+                is RecordingState.Completed -> {
+                    container.voiceRecorderController.consumeResult()
+                    val msgRes = when {
+                        current.lowSpaceStopped -> R.string.media_recorder_saved_low_space
+                        current.reachedLimit -> R.string.media_recorder_saved_limit
+                        current.wasInterrupted -> R.string.media_recorder_saved_interrupted
+                        else -> null
+                    }
+                    container.applicationScope.launch {
+                        try {
+                            container.attachmentRepository.addVoiceNoteFromTempFile(
+                                entryId = current.targetEntryId,
+                                tempFile = current.file,
+                                durationMs = current.durationMs,
+                                isVaultNew = current.isVaultNew,
+                                draftKeyOverride = current.targetDraftKey,
+                            )
+                            if (msgRes != null) {
+                                snackbarHostState.showSnackbar(context.getString(msgRes))
+                            }
+                        } catch (_: Exception) {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.media_recorder_error),
+                            )
+                        }
+                    }
+                }
+                is RecordingState.JoinFailed -> {
+                    container.voiceRecorderController.consumeResult()
+                    recoverableSession = withContext(Dispatchers.IO) {
+                        runCatching {
+                            container.mediaStore.audioSegmentStore.readState(current.sessionId)
+                        }.getOrNull()
+                    }
+                    snackbarHostState.showSnackbar(context.getString(R.string.media_recorder_join_failed))
+                }
+                is RecordingState.Error -> {
+                    container.voiceRecorderController.consumeResult()
+                    snackbarHostState.showSnackbar(
+                        context.getString(
+                            if (current.isLowSpace) R.string.media_low_space else R.string.media_recorder_error,
+                        ),
+                    )
+                }
+                else -> Unit
+            }
+        }
+
+        var lastRecTargetEntryId by remember { mutableStateOf<Long?>(null) }
+        var lastRecTargetDraftKey by remember { mutableStateOf(Draft.NEW_ENTRY_KEY) }
+        var lastRecTargetIsVault by remember { mutableStateOf(false) }
+        LaunchedEffect(recordingState) {
+            when (val current = recordingState) {
+                is RecordingState.Active -> {
+                    lastRecTargetEntryId = current.targetEntryId
+                    lastRecTargetDraftKey = current.targetDraftKey
+                    lastRecTargetIsVault = current.isVaultNew
+                }
+                is RecordingState.Completed -> {
+                    lastRecTargetEntryId = current.targetEntryId
+                    lastRecTargetDraftKey = current.targetDraftKey
+                    lastRecTargetIsVault = current.isVaultNew
+                }
+                else -> Unit
+            }
+        }
+
+        if (showGlobalRecorderSheet) {
+            VoiceRecorderSheet(
+                controller = container.voiceRecorderController,
+                targetEntryId = lastRecTargetEntryId,
+                targetDraftKey = lastRecTargetDraftKey,
+                isVaultNew = lastRecTargetIsVault,
+                onCompleted = { file, durationMs, wasInterrupted, reachedLimit, lowSpaceStopped ->
+                    showGlobalRecorderSheet = false
+                    val targetEntryId = lastRecTargetEntryId
+                    val targetDraftKey = lastRecTargetDraftKey
+                    val isVault = lastRecTargetIsVault
+                    val msgRes = when {
+                        lowSpaceStopped -> R.string.media_recorder_saved_low_space
+                        reachedLimit -> R.string.media_recorder_saved_limit
+                        wasInterrupted -> R.string.media_recorder_saved_interrupted
+                        else -> null
+                    }
+                    container.applicationScope.launch {
+                        try {
+                            container.attachmentRepository.addVoiceNoteFromTempFile(
+                                entryId = targetEntryId,
+                                tempFile = file,
+                                durationMs = durationMs,
+                                isVaultNew = isVault,
+                                draftKeyOverride = targetDraftKey,
+                            )
+                            if (msgRes != null) {
+                                snackbarHostState.showSnackbar(context.getString(msgRes))
+                            }
+                        } catch (_: Exception) {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.media_recorder_error),
+                            )
+                        }
+                    }
+                },
+                onError = { isLowSpace ->
+                    showGlobalRecorderSheet = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(
+                                if (isLowSpace) R.string.media_low_space else R.string.media_recorder_error,
+                            ),
+                        )
+                    }
+                },
+                onJoinFailed = { sessionId ->
+                    showGlobalRecorderSheet = false
+                    scope.launch {
+                        recoverableSession = withContext(Dispatchers.IO) {
+                            runCatching {
+                                container.mediaStore.audioSegmentStore.readState(sessionId)
+                            }.getOrNull()
+                        }
+                        snackbarHostState.showSnackbar(context.getString(R.string.media_recorder_join_failed))
+                    }
+                },
+                onDismiss = { showGlobalRecorderSheet = false },
+            )
         }
 
         val activeViewer = viewerState
@@ -1810,5 +2189,56 @@ private fun UnlockedJournalShell(
                     .navigationBarsPadding(),
             )
         }
+
+        val cropSource = pendingCropBitmap
+        if (cropSource != null) {
+            ProfilePictureCropScreen(
+                sourceBitmap = cropSource,
+                isSaving = isSavingCrop,
+                errorMessageRes = cropErrorRes,
+                onCancel = {
+                    if (!isSavingCrop) {
+                        pendingCropBitmap = null
+                        cropErrorRes = null
+                    }
+                },
+                onSave = { panXFraction, panYFraction, zoom ->
+                    if (!isSavingCrop) {
+                        isSavingCrop = true
+                        cropErrorRes = null
+                        scope.launch {
+                            val saved = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val cropped = ProfilePictureProcessor.cropToSquare256(
+                                        source = cropSource,
+                                        panXFraction = panXFraction,
+                                        panYFraction = panYFraction,
+                                        zoom = zoom,
+                                    )
+                                    val meta = container.profilePictureStore.save(
+                                        bytes = cropped.bytes,
+                                        updateMemoryCache = true,
+                                    )
+                                    meta
+                                }.getOrNull()
+                            }
+                            isSavingCrop = false
+                            if (saved == null) {
+                                cropErrorRes = R.string.settings_your_picture_unreadable_error
+                            } else {
+                                container.settingsRepository.setProfilePictureMetadata(
+                                    sha256 = saved.sha256,
+                                    updatedAt = saved.updatedAt,
+                                )
+                                pendingCropBitmap = null
+                                cropErrorRes = null
+                                showMessage(R.string.settings_your_picture_saved_snackbar)
+                            }
+                        }
+                    }
+                },
+            )
+        }
     }
 }
+

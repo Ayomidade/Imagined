@@ -1,22 +1,26 @@
 package com.ayomidade.journal.android.reminders
 
 import android.content.Context
-import android.content.res.Resources
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
-import com.ayomidade.journal.android.R
+import com.ayomidade.journal.android.media.DefaultAvatar
+import com.ayomidade.journal.android.media.EncryptedMediaReader
+import com.ayomidade.journal.android.media.MediaKeyManager
+import com.ayomidade.journal.android.media.ProfilePictureProcessor
+import com.ayomidade.journal.android.media.ProfilePictureStore
 import com.ayomidade.journal.android.perf.DevicePerformance
 import kotlin.math.min
 
 /**
- * Builds and caches the circular launcher-portrait Bitmap used as the notification large icon.
- * Safe to call from BroadcastReceivers and WorkManager workers without leaking a Context.
- * Falls back cleanly to null if decoding fails so notifications still post with the small icon.
+ * Builds and caches the circular portrait Bitmap used as the notification large icon.
+ * Uses the user's encrypted personal picture when present, otherwise falls back to
+ * [DefaultAvatar.ICON_DRAWABLE_RES]. Safe to call from BroadcastReceivers and WorkManager workers
+ * without leaking a Context. Falls back cleanly to null if decoding fails so notifications still
+ * post with the small silhouette icon.
  */
 object NotificationBranding {
 
@@ -24,65 +28,77 @@ object NotificationBranding {
     const val LITE_SIZE_PX = 192
     const val CENTER_CROP_FRACTION = 2f / 3f
 
+    private data class CacheKey(val targetSizePx: Int, val sourceStamp: String)
+
     private val lock = Any()
-    private val cache = HashMap<Int, Bitmap>(2)
+    private val cache = HashMap<CacheKey, Bitmap>(4)
 
     fun targetSizePx(isLiteMode: Boolean): Int =
         if (isLiteMode) LITE_SIZE_PX else STANDARD_SIZE_PX
 
     /**
      * Returns the cached circular portrait Bitmap sized for standard (256 px) or Lite mode
-     * (192 px), or null if decoding fails. Never retains a reference to [context].
+     * (192 px), or null if decoding fails. Rebuilds automatically whenever the encrypted
+     * personal picture file changes or is removed. Never retains a reference to [context].
      */
     fun getLargeIcon(
         context: Context,
         isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
     ): Bitmap? {
+        val appContext = context.applicationContext ?: context
+        val customFile = runCatching { ProfilePictureStore.encryptedFile(appContext) }.getOrNull()
+        val hasCustom = customFile != null && customFile.isFile && customFile.length() > 0L
+        val stamp = if (hasCustom && customFile != null) {
+            "custom:${customFile.lastModified()}:${customFile.length()}"
+        } else {
+            "default:${DefaultAvatar.ICON_DRAWABLE_RES}"
+        }
         val targetSize = targetSizePx(isLiteMode)
+        val cacheKey = CacheKey(targetSize, stamp)
+
         synchronized(lock) {
-            val cached = cache[targetSize]
+            val cached = cache[cacheKey]
             if (cached != null && !cached.isRecycled) {
                 return cached
             }
         }
-        val appContext = context.applicationContext ?: context
-        val decoded = decodeLauncherPortrait(
-            resources = appContext.resources,
-            resId = R.drawable.velora_icon_foreground,
-            targetSizePx = targetSize,
-        ) ?: return null
-        val circular = try {
-            createCircularCroppedBitmap(decoded, targetSize)
-        } catch (_: Throwable) {
-            null
-        } finally {
-            if (!decoded.isRecycled) {
-                decoded.recycle()
-            }
+
+        val circular: Bitmap? = if (hasCustom && customFile != null) {
+            decodeCustomPictureCircular(appContext, customFile, targetSize)
+                ?: decodeDefaultCircular(appContext, targetSize)
+        } else {
+            decodeDefaultCircular(appContext, targetSize)
         }
         if (circular == null) return null
+
         synchronized(lock) {
-            val existing = cache[targetSize]
+            val existing = cache[cacheKey]
             if (existing != null && !existing.isRecycled) {
                 circular.recycle()
                 return existing
             }
-            cache[targetSize] = circular
+            // Keep cache tiny (drop stale stamps for this target size).
+            cache.keys.removeAll { it.targetSizePx == targetSize && it != cacheKey }
+            cache[cacheKey] = circular
             return circular
         }
     }
 
     /**
-     * Test-friendly entry point allowing custom decode logic (for example simulating decode failure)
-     * while exercising the exact same crop, circular mask, and in-memory cache path.
+     * Test-friendly entry point allowing custom decode logic (for example simulating decode failure
+     * or injecting a personal picture) while exercising the exact same crop, circular mask, and
+     * in-memory cache path.
      */
     internal fun getLargeIconWithDecoder(
         isLiteMode: Boolean,
+        sourceStamp: String = "default",
+        applyCenterCrop: Boolean = true,
         decoder: (targetSizePx: Int) -> Bitmap?,
     ): Bitmap? {
         val targetSize = targetSizePx(isLiteMode)
+        val cacheKey = CacheKey(targetSize, sourceStamp)
         synchronized(lock) {
-            val cached = cache[targetSize]
+            val cached = cache[cacheKey]
             if (cached != null && !cached.isRecycled) {
                 return cached
             }
@@ -93,7 +109,11 @@ object NotificationBranding {
             null
         } ?: return null
         val circular = try {
-            createCircularCroppedBitmap(decoded, targetSize)
+            if (applyCenterCrop) {
+                createCircularCroppedBitmap(decoded, targetSize)
+            } else {
+                ProfilePictureProcessor.createCircularBitmap(decoded, targetSize)
+            }
         } catch (_: Throwable) {
             null
         } finally {
@@ -103,12 +123,13 @@ object NotificationBranding {
         }
         if (circular == null) return null
         synchronized(lock) {
-            val existing = cache[targetSize]
+            val existing = cache[cacheKey]
             if (existing != null && !existing.isRecycled) {
                 circular.recycle()
                 return existing
             }
-            cache[targetSize] = circular
+            cache.keys.removeAll { it.targetSizePx == targetSize && it != cacheKey }
+            cache[cacheKey] = circular
             return circular
         }
     }
@@ -161,26 +182,48 @@ object NotificationBranding {
         return output
     }
 
-    private fun decodeLauncherPortrait(
-        resources: Resources,
-        resId: Int,
+    private fun decodeCustomPictureCircular(
+        appContext: Context,
+        customFile: java.io.File,
         targetSizePx: Int,
     ): Bitmap? {
+        val keyManager = MediaKeyManager(appContext)
         return try {
-            val bounds = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
+            val bytes = keyManager.withKey { key ->
+                EncryptedMediaReader(customFile, key, ProfilePictureStore.BINDING_ID).use { reader ->
+                    reader.readAllBytes()
+                }
             }
-            BitmapFactory.decodeResource(resources, resId, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return null
+            val decoded = try {
+                ProfilePictureProcessor.decodeStoredBitmap(bytes)
+            } finally {
+                bytes.fill(0)
+            } ?: return null
+            try {
+                ProfilePictureProcessor.createCircularBitmap(decoded, targetSizePx)
+            } finally {
+                if (!decoded.isRecycled) decoded.recycle()
             }
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, targetSizePx)
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeResource(resources, resId, decodeOpts)
         } catch (_: Throwable) {
             null
+        } finally {
+            keyManager.clearCachedKey()
+        }
+    }
+
+    private fun decodeDefaultCircular(
+        context: Context,
+        targetSizePx: Int,
+    ): Bitmap? {
+        val decoded = DefaultAvatar.renderDefaultMarkBitmap(context, targetSizePx) ?: return null
+        return try {
+            ProfilePictureProcessor.createCircularBitmap(decoded, targetSizePx)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (!decoded.isRecycled) {
+                decoded.recycle()
+            }
         }
     }
 }

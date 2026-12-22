@@ -82,8 +82,10 @@ import com.ayomidade.journal.android.letters.LetterPrompts
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.media.VoiceNoteRecorderController
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.model.formatMedium
 import com.ayomidade.journal.android.reminders.ReminderNotifications
 import com.ayomidade.journal.android.security.AppLockManager
@@ -99,6 +101,7 @@ fun LetterComposerScreen(
     bitmapCache: MediaBitmapCache,
     mediaStore: MediaStore,
     voiceNotePlayer: VoiceNotePlayer,
+    voiceRecorderController: VoiceNoteRecorderController,
     appLockManager: AppLockManager,
     photoColumns: Int,
     onOpenPhotoViewer: (photos: List<Attachment>, index: Int) -> Unit,
@@ -322,6 +325,10 @@ fun LetterComposerScreen(
                                 photoColumns = photoColumns,
                                 bitmapCache = bitmapCache,
                                 mediaStore = mediaStore,
+                                voiceRecorderController = voiceRecorderController,
+                                targetEntryId = null,
+                                targetDraftKey = Draft.NEW_LETTER_KEY,
+                                isVaultNew = false,
                                 appLockManager = appLockManager,
                                 playbackState = playbackState,
                                 onPhotosSelected = viewModel::onPhotosSelected,
@@ -331,6 +338,9 @@ fun LetterComposerScreen(
                                 onStopPlayback = voiceNotePlayer::stop,
                                 onTogglePlay = voiceNotePlayer::togglePlay,
                                 onSeek = voiceNotePlayer::seekTo,
+                                onSkipBackward = { uuid -> voiceNotePlayer.skipBy(uuid, -VoiceNotePlayer.SKIP_INTERVAL_MS) },
+                                onSkipForward = { uuid -> voiceNotePlayer.skipBy(uuid, VoiceNotePlayer.SKIP_INTERVAL_MS) },
+                                onCycleSpeed = voiceNotePlayer::cyclePlaybackSpeed,
                                 onPhotoClick = onOpenPhotoViewer,
                                 onRemoveAttachment = onRemoveAttachment,
                                 onShowMessage = onShowMessage,

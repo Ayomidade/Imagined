@@ -8,7 +8,6 @@ Strings flagged `Low` keep the English source text via Android resource fallback
 | `app_name` | Velora | [English fallback] Velora | Low |
 | `launcher_name` | Velora | [English fallback] Velora | Low |
 | `brand_mark_cd` | VELORA emblem | [English fallback] VELORA emblem | Low |
-| `brand_portrait_cd` | VELORA portrait | [English fallback] VELORA portrait | Low |
 | `brand_tagline` | Your life. Your thoughts. Your world. | Ìgbésí ayé rẹ. Èrò rẹ. Ayé rẹ. | Medium |
 | `brand_privacy_line` | Just between you and you. | Láàárín ìwọ nìkan. | Medium |
 | `nav_timeline` | Timeline | Àtòjọ ìkọ̀wé | High |
@@ -252,7 +251,7 @@ Strings flagged `Low` keep the English source text via Android resource fallback
 | `media_voice_seek_cd` | Voice note position | [English fallback] Voice note position | Low |
 | `media_recorder_title` | Record voice note | [English fallback] Record voice note | Low |
 | `media_recorder_paused` | Paused | [English fallback] Paused | Low |
-| `media_recorder_warning` | 15 seconds left | [English fallback] 15 seconds left | Low |
+| `media_recorder_warning` | 5 minutes left | [English fallback] 5 minutes left | Low |
 | `media_recorder_timer` | %1$s / %2$s | [English fallback] %1$s / %2$s | Low |
 | `media_recorder_pause` | Pause | [English fallback] Pause | Low |
 | `media_recorder_resume` | Resume | [English fallback] Resume | Low |
@@ -260,7 +259,7 @@ Strings flagged `Low` keep the English source text via Android resource fallback
 | `media_recorder_discard` | Discard | [English fallback] Discard | Low |
 | `media_recorder_error` | Could not record audio. Please try again. | [English fallback] Could not record audio. Please try again. | Low |
 | `media_recorder_saved_interrupted` | Recording stopped and saved. | [English fallback] Recording stopped and saved. | Low |
-| `media_recorder_saved_limit` | Reached the 2-minute limit. Voice note saved. | [English fallback] Reached the 2-minute limit. Voice note saved. | Low |
+| `media_recorder_saved_limit` | Reached the 1-hour limit. Voice note saved. | [English fallback] Reached the 1-hour limit. Voice note saved. | Low |
 | `media_timeline_photos_cd` | %1$d photos attached | [English fallback] %1$d photos attached | Low |
 | `media_timeline_audio_cd` | %1$d voice notes attached | [English fallback] %1$d voice notes attached | Low |
 | `timeline_jump_to_date_cd` | Jump to date | [English fallback] Jump to date | Low |
@@ -1086,5 +1085,91 @@ Strings flagged `Low` keep the English source text via Android resource fallback
 | `year_recap_notification_title` | VELORA | [English fallback] VELORA | Low |
 | `year_recap_notification_body` | Your year is ready. | [English fallback] Your year is ready. | Low |
 | `reminders_portrait_section` | Notification style | [English fallback] Notification style | Low |
-| `reminders_portrait_toggle_title` | Show my portrait in notifications | [English fallback] Show my portrait in notifications | Low |
-| `reminders_portrait_toggle_subtitle` | The portrait is a decoration. Notifications never show your journal. | [English fallback] The portrait is a decoration. Notifications never show your journal. | Low |
+| `reminders_portrait_toggle_title` | Show my picture in notifications | [English fallback] Show my picture in notifications | Low |
+| `reminders_portrait_toggle_subtitle` | The picture is a decoration. Notifications never show your journal. | [English fallback] The picture is a decoration. Notifications never show your journal. | Low |
+| `settings_storage_voice_title` | Voice notes | [English fallback] Voice notes | Low |
+| `settings_storage_voice_empty` | No voice notes saved yet. | [English fallback] No voice notes saved yet. | Low |
+| `plurals:settings_storage_voice_summary` | one: %1$d voice note using %2$s (encrypted) | other: %1$d voice notes using %2$s (encrypted) | [English fallback] one: %1$d voice note using %2$s (encrypted) | other: %1$d voice notes using %2$s (encrypted) | Low |
+| `media_voice_back_15_label` | 15s | [English fallback] 15s | Low |
+| `media_voice_fwd_15_label` | 15s | [English fallback] 15s | Low |
+| `media_voice_back_15_cd` | Rewind 15 seconds | [English fallback] Rewind 15 seconds | Low |
+| `media_voice_fwd_15_cd` | Forward 15 seconds | [English fallback] Forward 15 seconds | Low |
+| `media_voice_speed_cd` | Playback speed %1$s. Tap to change. | [English fallback] Playback speed %1$s. Tap to change. | Low |
+| `media_recorder_hour_hint` | You can record up to 1 hour per voice note. | [English fallback] You can record up to 1 hour per voice note. | Low |
+| `media_recorder_start` | Record | [English fallback] Record | Low |
+| `media_recorder_paused_interruption` | Paused because audio was interrupted. Your recording is safe. | [English fallback] Paused because audio was interrupted. Your recording is safe. | Low |
+| `media_recorder_join_failed` | Could not finish saving the voice note. Your recording segments are kept so you can retry. | [English fallback] Could not finish saving the voice note. Your recording segments are kept so you can retry. | Low |
+| `media_recorder_saved_low_space` | Your phone is almost full. Recording stopped and your note was saved. | [English fallback] Your phone is almost full. Recording stopped and your note was saved. | Low |
+| `media_recording_ongoing_banner` | Recording is still going. Tap to return. | [English fallback] Recording is still going. Tap to return. | Low |
+| `media_recording_recover_title` | Recover unfinished voice note | [English fallback] Recover unfinished voice note | Low |
+| `media_recording_recover_body` | An unfinished recording was found on this device. Attach it to your draft or discard it. | [English fallback] An unfinished recording was found on this device. Attach it to your draft or discard it. | Low |
+| `media_recording_recover_attach` | Attach to draft | [English fallback] Attach to draft | Low |
+| `media_recording_recover_discard` | Discard | [English fallback] Discard | Low |
+| `media_recording_recovered_snackbar` | Voice note recovered and attached to your draft. | [English fallback] Voice note recovered and attached to your draft. | Low |
+| `media_recording_channel_name` | Recording | [English fallback] Recording | Low |
+| `media_recording_channel_desc` | Shows while a voice note is being recorded. | [English fallback] Shows while a voice note is being recorded. | Low |
+| `media_recording_notif_title` | VELORA is recording a voice note | [English fallback] VELORA is recording a voice note | Low |
+| `media_recording_notif_body_active` | Tap to return to the recorder. | [English fallback] Tap to return to the recorder. | Low |
+| `media_recording_notif_body_paused` | Recording is paused. Tap to return. | [English fallback] Recording is paused. Tap to return. | Low |
+| `media_recording_notif_action_stop` | Stop | [English fallback] Stop | Low |
+| `privacy_perm_fgs_title` | Foreground service | [English fallback] Foreground service | Low |
+| `privacy_perm_fgs_reason` | Keeps an active voice note recording running if you leave the app or lock your screen. | [English fallback] Keeps an active voice note recording running if you leave the app or lock your screen. | Low |
+| `privacy_perm_fgs_mic_title` | Microphone foreground service | [English fallback] Microphone foreground service | Low |
+| `privacy_perm_fgs_mic_reason` | Tells Android the app is using the microphone only while you are actively recording a voice note. | [English fallback] Tells Android the app is using the microphone only while you are actively recording a voice note. | Low |
+| `settings_your_picture_title` | Your picture | [English fallback] Your picture | Low |
+| `settings_your_picture_subtitle_default` | Using the VELORA default artwork | [English fallback] Using the VELORA default artwork | Low |
+| `settings_your_picture_subtitle_custom` | Encrypted on this phone and used across VELORA | [English fallback] Encrypted on this phone and used across VELORA | Low |
+| `settings_your_picture_avatar_cd` | Preview of your VELORA picture | [English fallback] Preview of your VELORA picture | Low |
+| `settings_your_picture_default_option` | VELORA default | [English fallback] VELORA default | Low |
+| `settings_your_picture_choose_option` | Choose a photo | [English fallback] Choose a photo | Low |
+| `settings_your_picture_remove_option` | Remove my photo | [English fallback] Remove my photo | Low |
+| `settings_your_picture_saved_snackbar` | Your picture was saved. | [English fallback] Your picture was saved. | Low |
+| `settings_your_picture_removed_snackbar` | VELORA default picture restored. | [English fallback] VELORA default picture restored. | Low |
+| `settings_your_picture_unreadable_error` | Could not read that photo. Try another image. | [English fallback] Could not read that photo. Try another image. | Low |
+| `settings_your_picture_shortcut_button` | Add my picture to the home screen | [English fallback] Add my picture to the home screen | Low |
+| `settings_your_picture_shortcut_note` | Android does not let apps change their own icon, so this adds a shortcut to your home screen. The original VELORA icon stays in your app list. | [English fallback] Android does not let apps change their own icon, so this adds a shortcut to your home screen. The original VELORA icon stays in your app list. | Low |
+| `settings_your_picture_shortcut_added` | Home screen shortcut requested. | [English fallback] Home screen shortcut requested. | Low |
+| `settings_your_picture_shortcut_unsupported` | Your launcher does not support pinned home screen shortcuts. | [English fallback] Your launcher does not support pinned home screen shortcuts. | Low |
+| `shortcut_label_velora` | VELORA | [English fallback] VELORA | Low |
+| `profile_picture_privacy_line` | Your picture stays on your phone. Nobody sees it unless you share your screen. | [English fallback] Your picture stays on your phone. Nobody sees it unless you share your screen. | Low |
+| `profile_picture_crop_title` | Crop your picture | [English fallback] Crop your picture | Low |
+| `profile_picture_crop_subtitle` | Drag and pinch to fit inside the circle. Saved as a 256 by 256 image with no metadata. | [English fallback] Drag and pinch to fit inside the circle. Saved as a 256 by 256 image with no metadata. | Low |
+| `profile_picture_crop_preview_cd` | Circular crop preview. Drag to move and pinch or use buttons to zoom. | [English fallback] Circular crop preview. Drag to move and pinch or use buttons to zoom. | Low |
+| `profile_picture_crop_reset_cd` | Reset crop position and zoom | [English fallback] Reset crop position and zoom | Low |
+| `profile_picture_crop_zoom_out_cd` | Zoom out | [English fallback] Zoom out | Low |
+| `profile_picture_crop_zoom_in_cd` | Zoom in | [English fallback] Zoom in | Low |
+| `profile_picture_crop_zoom_label` | %1$d%% | [English fallback] %1$d%% | Low |
+| `profile_picture_crop_save` | Save picture | [English fallback] Save picture | Low |
+| `settings_section_help` | Help | [English fallback] Help | Low |
+| `settings_take_tour_title` | Take the tour | [English fallback] Take the tour | Low |
+| `settings_take_tour_subtitle` | A quick 1 minute walkthrough of VELORA | [English fallback] A quick 1 minute walkthrough of VELORA | Low |
+| `home_tour_update_card_title` | New here? Take a 1 minute tour | [English fallback] New here? Take a 1 minute tour | Low |
+| `home_tour_update_card_body` | See how notes, patterns, letters, and backups work together. | [English fallback] See how notes, patterns, letters, and backups work together. | Low |
+| `home_tour_update_card_action` | Start tour | [English fallback] Start tour | Low |
+| `home_tour_update_card_dismiss_cd` | Dismiss tour card | [English fallback] Dismiss tour card | Low |
+| `tour_card_1_title` | This is your journal. Only you can open it. | [English fallback] This is your journal. Only you can open it. | Low |
+| `tour_card_1_body` | Write with mood, tags, photos, and voice notes up to 60 minutes. Everything stays locked behind your PIN. | [English fallback] Write with mood, tags, photos, and voice notes up to 60 minutes. Everything stays locked behind your PIN. | Low |
+| `tour_card_1_illustration_cd` | Illustration of a journal page with mood, tag, photo, and voice note shapes | [English fallback] Illustration of a journal page with mood, tag, photo, and voice note shapes | Low |
+| `tour_card_2_title` | Find it later with calendar and search | [English fallback] Find it later with calendar and search | Low |
+| `tour_card_2_body` | Browse any day on the calendar or search across words, moods, and tags. Even diacritics work smoothly offline. | [English fallback] Browse any day on the calendar or search across words, moods, and tags. Even diacritics work smoothly offline. | Low |
+| `tour_card_2_illustration_cd` | Illustration of a calendar grid and a magnifying glass | [English fallback] Illustration of a calendar grid and a magnifying glass | Low |
+| `tour_card_3_title` | See your patterns | [English fallback] See your patterns | Low |
+| `tour_card_3_body` | Explore insights, streaks, your weekly review, and your year in pixels. Computed gently on your phone with plain stats. | [English fallback] Explore insights, streaks, your weekly review, and your year in pixels. Computed gently on your phone with plain stats. | Low |
+| `tour_card_3_illustration_cd` | Illustration of gentle rising bars and mood pixels | [English fallback] Illustration of gentle rising bars and mood pixels | Low |
+| `tour_card_4_title` | Letters to future you | [English fallback] Letters to future you | Low |
+| `tour_card_4_body` | Seal a note for a later date and open it when the day arrives. A quiet time capsule just for you. | [English fallback] Seal a note for a later date and open it when the day arrives. A quiet time capsule just for you. | Low |
+| `tour_card_4_illustration_cd` | Illustration of a sealed envelope with a warm wax seal | [English fallback] Illustration of a sealed envelope with a warm wax seal | Low |
+| `tour_card_5_title` | Keep it safe | [English fallback] Keep it safe | Low |
+| `tour_card_5_body` | Hide extra private entries in the vault and keep encrypted backups ready. Check Backup health anytime. | [English fallback] Hide extra private entries in the vault and keep encrypted backups ready. Check Backup health anytime. | Low |
+| `tour_card_5_illustration_cd` | Illustration of a shield protecting stacked backup layers | [English fallback] Illustration of a shield protecting stacked backup layers | Low |
+| `tour_card_6_title` | Ready when you are. | [English fallback] Ready when you are. | Low |
+| `tour_card_6_body` | VELORA is private by design with no internet permission and no tracking. Inspect the details in Privacy proof. | [English fallback] VELORA is private by design with no internet permission and no tracking. Inspect the details in Privacy proof. | Low |
+| `tour_card_6_illustration_cd` | Illustration of a calm locked circle representing privacy | [English fallback] Illustration of a calm locked circle representing privacy | Low |
+| `tour_page_indicator_cd` | Page %1$d of %2$d | [English fallback] Page %1$d of %2$d | Low |
+| `tour_step_counter` | %1$d / %2$d | [English fallback] %1$d / %2$d | Low |
+| `tour_action_skip` | Skip | [English fallback] Skip | Low |
+| `tour_action_back` | Back | [English fallback] Back | Low |
+| `tour_action_next` | Next | [English fallback] Next | Low |
+| `tour_action_write_first_entry` | Write my first entry | [English fallback] Write my first entry | Low |
+| `tour_open_backup_health` | Open Backup health | [English fallback] Open Backup health | Low |
+| `tour_open_privacy_proof` | Open Privacy proof | [English fallback] Open Privacy proof | Low |

@@ -2,7 +2,6 @@
     <string name="app_name">Velora</string>
     <string name="launcher_name">Velora</string>
     <string name="brand_mark_cd">VELORA emblem</string>
-    <string name="brand_portrait_cd">VELORA portrait</string>
     <string name="brand_tagline">Your life. Your thoughts. Your world.</string>
     <string name="brand_privacy_line">Just between you and you.</string>
 
@@ -168,6 +167,12 @@
         <item quantity="one">%1$d attachment using %2$s (encrypted)</item>
         <item quantity="other">%1$d attachments using %2$s (encrypted)</item>
     </plurals>
+    <string name="settings_storage_voice_title">Voice notes</string>
+    <string name="settings_storage_voice_empty">No voice notes saved yet.</string>
+    <plurals name="settings_storage_voice_summary">
+        <item quantity="one">%1$d voice note using %2$s (encrypted)</item>
+        <item quantity="other">%1$d voice notes using %2$s (encrypted)</item>
+    </plurals>
     <string name="settings_storage_free_title">Free space on device</string>
     <string name="settings_storage_free_value">%1$s available</string>
 
@@ -317,17 +322,39 @@
     <string name="media_voice_play_cd">Play voice note</string>
     <string name="media_voice_pause_cd">Pause voice note</string>
     <string name="media_voice_seek_cd">Voice note position</string>
+    <string name="media_voice_back_15_label">15s</string>
+    <string name="media_voice_fwd_15_label">15s</string>
+    <string name="media_voice_back_15_cd">Rewind 15 seconds</string>
+    <string name="media_voice_fwd_15_cd">Forward 15 seconds</string>
+    <string name="media_voice_speed_cd">Playback speed %1$s. Tap to change.</string>
     <string name="media_recorder_title">Record voice note</string>
+    <string name="media_recorder_hour_hint">You can record up to 1 hour per voice note.</string>
+    <string name="media_recorder_start">Record</string>
     <string name="media_recorder_paused">Paused</string>
-    <string name="media_recorder_warning">15 seconds left</string>
+    <string name="media_recorder_paused_interruption">Paused because audio was interrupted. Your recording is safe.</string>
+    <string name="media_recorder_warning">5 minutes left</string>
     <string name="media_recorder_timer">%1$s / %2$s</string>
     <string name="media_recorder_pause">Pause</string>
     <string name="media_recorder_resume">Resume</string>
     <string name="media_recorder_save">Stop and save</string>
     <string name="media_recorder_discard">Discard</string>
     <string name="media_recorder_error">Could not record audio. Please try again.</string>
+    <string name="media_recorder_join_failed">Could not finish saving the voice note. Your recording segments are kept so you can retry.</string>
     <string name="media_recorder_saved_interrupted">Recording stopped and saved.</string>
-    <string name="media_recorder_saved_limit">Reached the 2-minute limit. Voice note saved.</string>
+    <string name="media_recorder_saved_limit">Reached the 1-hour limit. Voice note saved.</string>
+    <string name="media_recorder_saved_low_space">Your phone is almost full. Recording stopped and your note was saved.</string>
+    <string name="media_recording_ongoing_banner">Recording is still going. Tap to return.</string>
+    <string name="media_recording_recover_title">Recover unfinished voice note</string>
+    <string name="media_recording_recover_body">An unfinished recording was found on this device. Attach it to your draft or discard it.</string>
+    <string name="media_recording_recover_attach">Attach to draft</string>
+    <string name="media_recording_recover_discard">Discard</string>
+    <string name="media_recording_recovered_snackbar">Voice note recovered and attached to your draft.</string>
+    <string name="media_recording_channel_name">Recording</string>
+    <string name="media_recording_channel_desc">Shows while a voice note is being recorded.</string>
+    <string name="media_recording_notif_title">VELORA is recording a voice note</string>
+    <string name="media_recording_notif_body_active">Tap to return to the recorder.</string>
+    <string name="media_recording_notif_body_paused">Recording is paused. Tap to return.</string>
+    <string name="media_recording_notif_action_stop">Stop</string>
     <string name="media_timeline_photos_cd">%1$d photos attached</string>
     <string name="media_timeline_audio_cd">%1$d voice notes attached</string>
 
@@ -479,8 +506,8 @@
     <string name="reminders_channel_settings_subtitle">Adjust sound, vibration, or lock screen visibility in Android.</string>
     <string name="reminders_privacy_note">Reminder notifications are hidden on the lock screen and never show entry titles, text, counts, or streaks.</string>
     <string name="reminders_portrait_section">Notification style</string>
-    <string name="reminders_portrait_toggle_title">Show my portrait in notifications</string>
-    <string name="reminders_portrait_toggle_subtitle">The portrait is a decoration. Notifications never show your journal.</string>
+    <string name="reminders_portrait_toggle_title">Show my picture in notifications</string>
+    <string name="reminders_portrait_toggle_subtitle">The picture is a decoration. Notifications never show your journal.</string>
 
     <string name="settings_reminders_title">Reminders</string>
     <string name="settings_reminders_subtitle_off">Off</string>
@@ -844,6 +871,10 @@
     <string name="privacy_proof_check_db_yes">SQLCipher AES-256 with an Android Keystore key.</string>
     <string name="privacy_proof_permissions_heading">Permissions in this install</string>
     <string name="privacy_proof_permissions_empty">No permissions are declared in this install.</string>
+    <string name="privacy_perm_fgs_title">Foreground service</string>
+    <string name="privacy_perm_fgs_reason">Keeps an active voice note recording running if you leave the app or lock your screen.</string>
+    <string name="privacy_perm_fgs_mic_title">Microphone foreground service</string>
+    <string name="privacy_perm_fgs_mic_reason">Tells Android the app is using the microphone only while you are actively recording a voice note.</string>
     <string name="privacy_perm_wake_lock_title">Prevent sleep briefly</string>
     <string name="privacy_perm_wake_lock_reason">Added by Android WorkManager so a scheduled backup can finish cleanly if the screen is off.</string>
     <string name="privacy_perm_dynamic_receiver_title">Internal app receiver protection</string>
@@ -1285,4 +1316,65 @@
     <string name="reminder_channel_year_recap_desc">Optional yearly notice on December 20 when your year in review is ready</string>
     <string name="year_recap_notification_title">VELORA</string>
     <string name="year_recap_notification_body">Your year is ready.</string>
+
+    <!-- Phase 13: Personal picture and onboarding tour -->
+    <string name="settings_your_picture_title">Your picture</string>
+    <string name="settings_your_picture_subtitle_default">Using the VELORA default artwork</string>
+    <string name="settings_your_picture_subtitle_custom">Encrypted on this phone and used across VELORA</string>
+    <string name="settings_your_picture_avatar_cd">Preview of your VELORA picture</string>
+    <string name="settings_your_picture_default_option">VELORA default</string>
+    <string name="settings_your_picture_choose_option">Choose a photo</string>
+    <string name="settings_your_picture_remove_option">Remove my photo</string>
+    <string name="settings_your_picture_saved_snackbar">Your picture was saved.</string>
+    <string name="settings_your_picture_removed_snackbar">VELORA default picture restored.</string>
+    <string name="settings_your_picture_unreadable_error">Could not read that photo. Try another image.</string>
+    <string name="settings_your_picture_shortcut_button">Add my picture to the home screen</string>
+    <string name="settings_your_picture_shortcut_note">Android does not let apps change their own icon, so this adds a shortcut to your home screen. The original VELORA icon stays in your app list.</string>
+    <string name="settings_your_picture_shortcut_added">Home screen shortcut requested.</string>
+    <string name="settings_your_picture_shortcut_unsupported">Your launcher does not support pinned home screen shortcuts.</string>
+    <string name="shortcut_label_velora">VELORA</string>
+    <string name="profile_picture_privacy_line">Your picture stays on your phone. Nobody sees it unless you share your screen.</string>
+    <string name="profile_picture_crop_title">Crop your picture</string>
+    <string name="profile_picture_crop_subtitle">Drag and pinch to fit inside the circle. Saved as a 256 by 256 image with no metadata.</string>
+    <string name="profile_picture_crop_preview_cd">Circular crop preview. Drag to move and pinch or use buttons to zoom.</string>
+    <string name="profile_picture_crop_reset_cd">Reset crop position and zoom</string>
+    <string name="profile_picture_crop_zoom_out_cd">Zoom out</string>
+    <string name="profile_picture_crop_zoom_in_cd">Zoom in</string>
+    <string name="profile_picture_crop_zoom_label">%1$d%%</string>
+    <string name="profile_picture_crop_save">Save picture</string>
+
+    <string name="settings_section_help">Help</string>
+    <string name="settings_take_tour_title">Take the tour</string>
+    <string name="settings_take_tour_subtitle">A quick 1 minute walkthrough of VELORA</string>
+    <string name="home_tour_update_card_title">New here? Take a 1 minute tour</string>
+    <string name="home_tour_update_card_body">See how notes, patterns, letters, and backups work together.</string>
+    <string name="home_tour_update_card_action">Start tour</string>
+    <string name="home_tour_update_card_dismiss_cd">Dismiss tour card</string>
+
+    <string name="tour_card_1_title">This is your journal. Only you can open it.</string>
+    <string name="tour_card_1_body">Write with mood, tags, photos, and voice notes up to 60 minutes. Everything stays locked behind your PIN.</string>
+    <string name="tour_card_1_illustration_cd">Illustration of a journal page with mood, tag, photo, and voice note shapes</string>
+    <string name="tour_card_2_title">Find it later with calendar and search</string>
+    <string name="tour_card_2_body">Browse any day on the calendar or search across words, moods, and tags. Even diacritics work smoothly offline.</string>
+    <string name="tour_card_2_illustration_cd">Illustration of a calendar grid and a magnifying glass</string>
+    <string name="tour_card_3_title">See your patterns</string>
+    <string name="tour_card_3_body">Explore insights, streaks, your weekly review, and your year in pixels. Computed gently on your phone with plain stats.</string>
+    <string name="tour_card_3_illustration_cd">Illustration of gentle rising bars and mood pixels</string>
+    <string name="tour_card_4_title">Letters to future you</string>
+    <string name="tour_card_4_body">Seal a note for a later date and open it when the day arrives. A quiet time capsule just for you.</string>
+    <string name="tour_card_4_illustration_cd">Illustration of a sealed envelope with a warm wax seal</string>
+    <string name="tour_card_5_title">Keep it safe</string>
+    <string name="tour_card_5_body">Hide extra private entries in the vault and keep encrypted backups ready. Check Backup health anytime.</string>
+    <string name="tour_card_5_illustration_cd">Illustration of a shield protecting stacked backup layers</string>
+    <string name="tour_card_6_title">Ready when you are.</string>
+    <string name="tour_card_6_body">VELORA is private by design with no internet permission and no tracking. Inspect the details in Privacy proof.</string>
+    <string name="tour_card_6_illustration_cd">Illustration of a calm locked circle representing privacy</string>
+    <string name="tour_page_indicator_cd">Page %1$d of %2$d</string>
+    <string name="tour_step_counter">%1$d / %2$d</string>
+    <string name="tour_action_skip">Skip</string>
+    <string name="tour_action_back">Back</string>
+    <string name="tour_action_next">Next</string>
+    <string name="tour_action_write_first_entry">Write my first entry</string>
+    <string name="tour_open_backup_health">Open Backup health</string>
+    <string name="tour_open_privacy_proof">Open Privacy proof</string>
 </resources>

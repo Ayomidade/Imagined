@@ -82,7 +82,7 @@ class EditorViewModel(
     private val isVaultEntry: Boolean = false,
 ) : ViewModel() {
 
-    private val isVaultNew: Boolean = isVaultEntry && entryId == null
+    internal val isVaultNew: Boolean = isVaultEntry && entryId == null
 
     private val _uiState = MutableStateFlow(
         EditorUiState(
@@ -357,6 +357,7 @@ class EditorViewModel(
         durationMs: Long,
         wasInterrupted: Boolean,
         reachedLimit: Boolean,
+        lowSpaceStopped: Boolean = false,
     ) {
         applicationScope.launch {
             _uiState.update { it.copy(isProcessingMedia = true) }
@@ -364,6 +365,7 @@ class EditorViewModel(
                 attachmentRepository.addVoiceNoteFromTempFile(entryId, tempFile, durationMs, isVaultNew = isVaultNew)
                 persistDraftImmediately()
                 when {
+                    lowSpaceStopped -> _messages.tryEmit(R.string.media_recorder_saved_low_space)
                     reachedLimit -> _messages.tryEmit(R.string.media_recorder_saved_limit)
                     wasInterrupted -> _messages.tryEmit(R.string.media_recorder_saved_interrupted)
                 }

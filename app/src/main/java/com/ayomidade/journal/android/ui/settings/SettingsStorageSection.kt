@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Icon
@@ -31,6 +32,8 @@ import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
 internal fun SettingsStorageSection(
     attachmentCount: Int,
     usedBytes: Long,
+    audioCount: Int = 0,
+    audioBytes: Long = 0L,
     freeBytes: Long,
 ) {
     val mediaSubtitle = if (attachmentCount == 0) {
@@ -43,6 +46,16 @@ internal fun SettingsStorageSection(
             formatByteSize(usedBytes),
         )
     }
+    val audioSubtitle = if (audioCount == 0) {
+        stringResource(R.string.settings_storage_voice_empty)
+    } else {
+        pluralStringResource(
+            R.plurals.settings_storage_voice_summary,
+            audioCount,
+            audioCount,
+            formatByteSize(audioBytes),
+        )
+    }
     val isLowSpace = freeBytes in 0L until MediaLimits.MIN_FREE_SPACE_BYTES
 
     SettingsSection(title = stringResource(R.string.settings_section_storage)) {
@@ -52,6 +65,14 @@ internal fun SettingsStorageSection(
             subtitle = mediaSubtitle,
             warning = null,
             testTag = "settings_storage_media_row",
+        )
+        SettingsDivider()
+        StorageInfoRow(
+            icon = Icons.Outlined.Mic,
+            title = stringResource(R.string.settings_storage_voice_title),
+            subtitle = audioSubtitle,
+            warning = null,
+            testTag = "settings_storage_voice_row",
         )
         SettingsDivider()
         StorageInfoRow(

@@ -5,10 +5,17 @@ import java.util.Locale
 object MediaLimits {
     const val MAX_ATTACHMENTS_PER_ENTRY = 6
     const val MAX_PHOTO_BYTES = 2L * 1024L * 1024L
-    const val MAX_AUDIO_BYTES = 5L * 1024L * 1024L
-    const val MAX_AUDIO_DURATION_MS = 120_000L
-    const val AUDIO_WARNING_DURATION_MS = 105_000L
+    const val MAX_AUDIO_BYTES = 25L * 1024L * 1024L
+    const val MAX_AUDIO_DURATION_MS = 3_600_000L
+    const val AUDIO_WARNING_DURATION_MS = 55L * 60_000L
+    const val AUDIO_SEGMENT_DURATION_MS = 5L * 60_000L
+    const val AUDIO_CHANNELS = 1
+    const val AUDIO_SAMPLE_RATE_HZ = 16_000
+    const val AUDIO_BITRATE_BPS = 32_000
+    /** Mono AAC at 32 kbps produces 14.4 MB payload per hour (~15 MB with MP4 container overhead). */
+    const val ESTIMATED_AUDIO_BYTES_PER_HOUR = 15L * 1024L * 1024L
     const val MIN_FREE_SPACE_BYTES = 100L * 1024L * 1024L
+    const val MIN_FREE_SPACE_DURING_RECORDING_BYTES = 50L * 1024L * 1024L
     const val BACKUP_SPACE_HEADROOM_BYTES = 16L * 1024L * 1024L
     const val UNDO_DELETE_WINDOW_MS = 15_000L
     const val MAX_PHOTO_EDGE_PX = 2048
@@ -46,8 +53,9 @@ fun formatByteSize(bytes: Long): String {
 }
 
 fun formatMediaDuration(durationMs: Long): String {
-    val totalSeconds = (durationMs.coerceAtLeast(0L) / 1000L).toInt()
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format(Locale.US, "%d:%02d", minutes, seconds)
+    val totalSeconds = durationMs.coerceAtLeast(0L) / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
 }

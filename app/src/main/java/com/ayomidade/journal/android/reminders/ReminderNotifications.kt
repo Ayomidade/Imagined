@@ -69,7 +69,16 @@ object ReminderNotifications {
             description = context.getString(R.string.reminder_channel_year_recap_desc)
             lockscreenVisibility = Notification.VISIBILITY_SECRET
         }
-        manager.createNotificationChannels(listOf(writing, backup, letters, weekly, yearRecap))
+        val recording = NotificationChannel(
+            ReminderContract.CHANNEL_RECORDING,
+            context.getString(R.string.media_recording_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.media_recording_channel_desc)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+            setShowBadge(false)
+        }
+        manager.createNotificationChannels(listOf(writing, backup, letters, weekly, yearRecap, recording))
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -97,6 +106,11 @@ object ReminderNotifications {
         category: String = NotificationCompat.CATEGORY_REMINDER,
         showPortrait: Boolean = true,
         isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+        priority: Int = NotificationCompat.PRIORITY_DEFAULT,
+        ongoing: Boolean = false,
+        autoCancel: Boolean = true,
+        silent: Boolean = false,
+        actions: List<NotificationCompat.Action> = emptyList(),
     ): Notification {
         val contentIntent = buildLaunchPendingIntent(
             context = context,
@@ -110,10 +124,18 @@ object ReminderNotifications {
             .setContentText(body)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setCategory(category)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
+            .setPriority(priority)
+            .setOngoing(ongoing)
+            .setAutoCancel(autoCancel)
             .setOnlyAlertOnce(true)
+            .setSilent(silent)
             .setContentIntent(contentIntent)
+        if (ongoing) {
+            builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        for (action in actions) {
+            builder.addAction(action)
+        }
         if (showPortrait) {
             NotificationBranding.getLargeIcon(context, isLiteMode)?.let { portrait ->
                 builder.setLargeIcon(portrait)
@@ -233,6 +255,52 @@ object ReminderNotifications {
         showPortrait = showPortrait,
         isLiteMode = isLiteMode,
     )
+
+    fun buildRecordingNotification(
+        context: Context,
+        isPaused: Boolean,
+        pauseResumeIntent: PendingIntent?,
+        stopIntent: PendingIntent?,
+        showPortrait: Boolean = true,
+        isLiteMode: Boolean = DevicePerformance.isLowRamDevice(context.applicationContext),
+    ): Notification {
+        val actions = buildList {
+            if (pauseResumeIntent != null) {
+                val label = context.getString(
+                    if (isPaused) R.string.media_recorder_resume else R.string.media_recorder_pause,
+                )
+                val iconRes = if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause
+                add(NotificationCompat.Action.Builder(iconRes, label, pauseResumeIntent).build())
+            }
+            if (stopIntent != null) {
+                add(
+                    NotificationCompat.Action.Builder(
+                        android.R.drawable.ic_media_pause,
+                        context.getString(R.string.media_recording_notif_action_stop),
+                        stopIntent,
+                    ).build(),
+                )
+            }
+        }
+        return buildNotification(
+            context = context,
+            channelId = ReminderContract.CHANNEL_RECORDING,
+            title = context.getString(R.string.media_recording_notif_title),
+            body = context.getString(
+                if (isPaused) R.string.media_recording_notif_body_paused else R.string.media_recording_notif_body_active,
+            ),
+            destination = ReminderContract.DESTINATION_RECORDING,
+            requestCode = ReminderContract.REQUEST_CODE_RECORDING_CONTENT,
+            category = NotificationCompat.CATEGORY_SERVICE,
+            showPortrait = showPortrait,
+            isLiteMode = isLiteMode,
+            priority = NotificationCompat.PRIORITY_LOW,
+            ongoing = true,
+            autoCancel = false,
+            silent = true,
+            actions = actions,
+        )
+    }
 
     fun postWritingReminder(
         context: Context,

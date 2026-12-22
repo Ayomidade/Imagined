@@ -88,8 +88,10 @@ import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.VoiceNotePlayer
+import com.ayomidade.journal.android.media.VoiceNoteRecorderController
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.model.CalendarDate
+import com.ayomidade.journal.android.model.Draft
 import com.ayomidade.journal.android.security.AppLockManager
 import com.ayomidade.journal.android.ui.components.MoodPicker
 import com.ayomidade.journal.android.ui.components.TagInputSection
@@ -110,6 +112,7 @@ fun EditorScreen(
     bitmapCache: MediaBitmapCache,
     mediaStore: MediaStore,
     voiceNotePlayer: VoiceNotePlayer,
+    voiceRecorderController: VoiceNoteRecorderController,
     appLockManager: AppLockManager,
     photoColumns: Int,
     onOpenPhotoViewer: (photos: List<Attachment>, index: Int) -> Unit,
@@ -533,6 +536,10 @@ fun EditorScreen(
                         photoColumns = photoColumns,
                         bitmapCache = bitmapCache,
                         mediaStore = mediaStore,
+                        voiceRecorderController = voiceRecorderController,
+                        targetEntryId = state.entryId,
+                        targetDraftKey = Draft.keyFor(state.entryId, isVault = viewModel.isVaultNew),
+                        isVaultNew = viewModel.isVaultNew,
                         appLockManager = appLockManager,
                         playbackState = playbackState,
                         onPhotosSelected = viewModel::onPhotosSelected,
@@ -542,6 +549,9 @@ fun EditorScreen(
                         onStopPlayback = voiceNotePlayer::stop,
                         onTogglePlay = voiceNotePlayer::togglePlay,
                         onSeek = voiceNotePlayer::seekTo,
+                        onSkipBackward = { uuid -> voiceNotePlayer.skipBy(uuid, -VoiceNotePlayer.SKIP_INTERVAL_MS) },
+                        onSkipForward = { uuid -> voiceNotePlayer.skipBy(uuid, VoiceNotePlayer.SKIP_INTERVAL_MS) },
+                        onCycleSpeed = voiceNotePlayer::cyclePlaybackSpeed,
                         onPhotoClick = onOpenPhotoViewer,
                         onRemoveAttachment = { att ->
                             if (playbackState.activeUuid == att.uuid) {

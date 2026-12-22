@@ -252,7 +252,7 @@ class BackupV3Test {
         target.settings.setAllowScreenshots(false)
 
         val parsed = target.manager.inspectFile(backupFile, pass.toCharArray())
-        assertEquals(5, parsed.manifest.formatVersion)
+        assertEquals(6, parsed.manifest.formatVersion)
         assertEquals(2, parsed.manifest.templateCount)
 
         target.manager.applyRestore(parsed, RestoreMode.REPLACE, applyTheme = true)
@@ -491,23 +491,23 @@ class BackupV3Test {
     }
 
     @Test
-    fun unsupportedV6_andInvalidManifestOrSettings_rejected() = runBlocking {
+    fun unsupportedV7_andInvalidManifestOrSettings_rejected() = runBlocking {
         val pass = "invalid-check-pass-123"
         val target = newDevice()
 
-        // 1. Header format version 6 -> UnsupportedVersion(6).
-        val v6File = writeCraftedBackup(
-            name = "future_v6.journalbackup",
+        // 1. Header format version 7 -> UnsupportedVersion(7).
+        val v7File = writeCraftedBackup(
+            name = "future_v7.journalbackup",
             pass = pass,
-            headerVersion = 6,
-            manifestJson = """{"formatVersion":6,"appVersion":"2.0.0","schemaVersion":8,"createdAt":1750000000000,"entryCount":0,"tagCount":0,"attachmentCount":0,"templateCount":0}""",
+            headerVersion = 7,
+            manifestJson = """{"formatVersion":7,"appVersion":"2.0.0","schemaVersion":8,"createdAt":1750000000000,"entryCount":0,"tagCount":0,"attachmentCount":0,"templateCount":0}""",
             dataJson = """{"entries":[],"tags":[],"entryTags":[],"templates":[]}""",
         )
         try {
-            target.manager.inspectFile(v6File, pass.toCharArray())
-            fail("Expected UnsupportedVersion for format v6")
+            target.manager.inspectFile(v7File, pass.toCharArray())
+            fail("Expected UnsupportedVersion for format v7")
         } catch (e: BackupException.UnsupportedVersion) {
-            assertEquals(6, e.version)
+            assertEquals(7, e.version)
         }
 
         // 2. Mismatched templateCount -> CorruptFile.

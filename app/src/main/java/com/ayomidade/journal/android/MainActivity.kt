@@ -208,6 +208,7 @@ class MainActivity : AppCompatActivity() {
             ReminderContract.DESTINATION_BACKUP_HEALTH,
             ReminderContract.DESTINATION_LETTERS,
             ReminderContract.DESTINATION_WEEKLY_REVIEW,
+            ReminderContract.DESTINATION_RECORDING,
         )
     }
 }

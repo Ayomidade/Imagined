@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import com.ayomidade.journal.android.model.Attachment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,16 +26,22 @@ data class PlaybackState(
     val durationMs: Long = 0L,
     val isLoading: Boolean = false,
     val errorUuid: String? = null,
-)
+    val playbackSpeed: Float = 1f,
+) {
+    val speedLabel: String
+        get() = VoiceNotePlayer.formatSpeedLabel(playbackSpeed)
+}
 
 /**
  * Single-instance voice note player backed by EncryptedMediaDataSource.
  * Streams decrypted audio in memory without writing plaintext files to disk,
+ * supports random-access seeking, +/-15s skips, and speeds 0.75x to 2x,
  * and allows only one voice note to play at a time.
  */
 class VoiceNotePlayer(
     context: Context,
     private val mediaStore: MediaStore,
+    private val isBlockedByRecording: () -> Boolean = { false },
 ) {
     private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -48,8 +55,13 @@ class VoiceNotePlayer(
     private var prepareJob: Job? = null
     private var progressJob: Job? = null
     private var sessionToken: Long = 0L
+    private var desiredSpeed: Float = 1f
 
     fun togglePlay(attachment: Attachment) {
+        if (isBlockedByRecording()) {
+            stop()
+            return
+        }
         val current = _state.value
         if (current.activeUuid == attachment.uuid && player != null && !current.isLoading) {
             val mp = player ?: return
@@ -58,12 +70,17 @@ class VoiceNotePlayer(
             } else {
                 if (requestFocus()) {
                     runCatching {
+                        applySpeedInternal(mp, desiredSpeed, startIfPaused = true)
                         mp.start()
-                        _state.value = current.copy(isPlaying = true, errorUuid = null)
+                        _state.value = current.copy(
+                            isPlaying = true,
+                            errorUuid = null,
+                            playbackSpeed = desiredSpeed,
+                        )
                         startProgressLoop()
                     }.onFailure {
                         stop()
-                        _state.value = PlaybackState(errorUuid = attachment.uuid)
+                        _state.value = PlaybackState(errorUuid = attachment.uuid, playbackSpeed = desiredSpeed)
                     }
                 }
             }
@@ -72,7 +89,7 @@ class VoiceNotePlayer(
 
         if (attachment.isFileMissing) {
             stop()
-            _state.value = PlaybackState(errorUuid = attachment.uuid)
+            _state.value = PlaybackState(errorUuid = attachment.uuid, playbackSpeed = desiredSpeed)
             return
         }
 
@@ -83,10 +100,36 @@ class VoiceNotePlayer(
         val current = _state.value
         if (current.activeUuid != uuid || current.isLoading) return
         val mp = player ?: return
-        val clamped = positionMs.coerceIn(0L, current.durationMs.coerceAtLeast(0L))
+        val clamped = clampSeekPosition(positionMs, current.durationMs)
         runCatching {
-            mp.seekTo(clamped.toInt())
+            mp.seekTo(clamped, MediaPlayer.SEEK_CLOSEST_SYNC)
             _state.value = current.copy(positionMs = clamped)
+        }.onFailure {
+            runCatching {
+                mp.seekTo(clamped.toInt())
+                _state.value = current.copy(positionMs = clamped)
+            }
+        }
+    }
+
+    fun skipBy(uuid: String, deltaMs: Long) {
+        val current = _state.value
+        if (current.activeUuid != uuid || current.isLoading) return
+        seekTo(uuid, computeSkipTarget(current.positionMs, deltaMs, current.durationMs))
+    }
+
+    fun cyclePlaybackSpeed() {
+        setPlaybackSpeed(nextPlaybackSpeed(desiredSpeed))
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val valid = normalizePlaybackSpeed(speed)
+        desiredSpeed = valid
+        val current = _state.value
+        _state.value = current.copy(playbackSpeed = valid)
+        val mp = player
+        if (mp != null && current.isPlaying && !current.isLoading) {
+            applySpeedInternal(mp, valid, startIfPaused = false)
         }
     }
 
@@ -104,7 +147,7 @@ class VoiceNotePlayer(
         progressJob = null
         releasePlayer()
         abandonFocus()
-        _state.value = PlaybackState()
+        _state.value = PlaybackState(playbackSpeed = desiredSpeed)
     }
 
     private fun startNew(attachment: Attachment) {
@@ -118,6 +161,7 @@ class VoiceNotePlayer(
             durationMs = expectedDuration,
             isLoading = true,
             errorUuid = null,
+            playbackSpeed = desiredSpeed,
         )
 
         prepareJob = scope.launch {
@@ -143,17 +187,20 @@ class VoiceNotePlayer(
                 }
             }
 
-            if (token != sessionToken || !isActive) {
+            if (token != sessionToken || !isActive || isBlockedByRecording()) {
                 prepared.getOrNull()?.let { (mp, src) ->
                     runCatching { mp.release() }
                     runCatching { src.close() }
+                }
+                if (isBlockedByRecording()) {
+                    _state.value = PlaybackState(playbackSpeed = desiredSpeed)
                 }
                 return@launch
             }
 
             val pair = prepared.getOrNull()
             if (pair == null) {
-                _state.value = PlaybackState(errorUuid = attachment.uuid)
+                _state.value = PlaybackState(errorUuid = attachment.uuid, playbackSpeed = desiredSpeed)
                 return@launch
             }
 
@@ -173,6 +220,7 @@ class VoiceNotePlayer(
                         isPlaying = false,
                         positionMs = 0L,
                         durationMs = resolvedDuration,
+                        playbackSpeed = desiredSpeed,
                     )
                     runCatching { mp.seekTo(0) }
                 }
@@ -180,7 +228,7 @@ class VoiceNotePlayer(
             mp.setOnErrorListener { _, _, _ ->
                 if (token == sessionToken) {
                     stop()
-                    _state.value = PlaybackState(errorUuid = attachment.uuid)
+                    _state.value = PlaybackState(errorUuid = attachment.uuid, playbackSpeed = desiredSpeed)
                 }
                 true
             }
@@ -191,23 +239,40 @@ class VoiceNotePlayer(
                     isPlaying = false,
                     positionMs = 0L,
                     durationMs = resolvedDuration,
+                    playbackSpeed = desiredSpeed,
                 )
                 return@launch
             }
 
             runCatching {
                 mp.start()
+                applySpeedInternal(mp, desiredSpeed, startIfPaused = false)
                 _state.value = PlaybackState(
                     activeUuid = attachment.uuid,
                     isPlaying = true,
                     positionMs = 0L,
                     durationMs = resolvedDuration,
+                    playbackSpeed = desiredSpeed,
                 )
                 startProgressLoop()
             }.onFailure {
                 stop()
-                _state.value = PlaybackState(errorUuid = attachment.uuid)
+                _state.value = PlaybackState(errorUuid = attachment.uuid, playbackSpeed = desiredSpeed)
             }
+        }
+    }
+
+    private fun applySpeedInternal(mp: MediaPlayer, speed: Float, startIfPaused: Boolean) {
+        if (speed == 1f && !startIfPaused) {
+            runCatching {
+                val params = mp.playbackParams ?: PlaybackParams()
+                mp.playbackParams = params.setSpeed(1f)
+            }
+            return
+        }
+        runCatching {
+            val params = (mp.playbackParams ?: PlaybackParams()).setSpeed(speed)
+            mp.playbackParams = params
         }
     }
 
@@ -279,5 +344,31 @@ class VoiceNotePlayer(
 
     companion object {
         private const val PROGRESS_POLL_MS = 150L
+        const val SKIP_INTERVAL_MS = 15_000L
+        val SUPPORTED_SPEEDS: List<Float> = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+
+        fun clampSeekPosition(positionMs: Long, durationMs: Long): Long =
+            positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+
+        fun computeSkipTarget(positionMs: Long, deltaMs: Long, durationMs: Long): Long =
+            clampSeekPosition(positionMs + deltaMs, durationMs)
+
+        fun normalizePlaybackSpeed(speed: Float): Float =
+            SUPPORTED_SPEEDS.minByOrNull { kotlin.math.abs(it - speed) } ?: 1f
+
+        fun nextPlaybackSpeed(currentSpeed: Float): Float {
+            val normalized = normalizePlaybackSpeed(currentSpeed)
+            val idx = SUPPORTED_SPEEDS.indexOf(normalized)
+            return SUPPORTED_SPEEDS[(idx + 1) % SUPPORTED_SPEEDS.size]
+        }
+
+        fun formatSpeedLabel(speed: Float): String = when (normalizePlaybackSpeed(speed)) {
+            0.75f -> "0.75x"
+            1f -> "1x"
+            1.25f -> "1.25x"
+            1.5f -> "1.5x"
+            2f -> "2x"
+            else -> "1x"
+        }
     }
 }

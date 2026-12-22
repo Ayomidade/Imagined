@@ -123,4 +123,29 @@ Run these manual checks on a physical Android phone before publishing or install
 - [ ] Share the generated PNG to another app (and also test **Save PNG** via the system document picker): inspect the received image and its metadata to confirm no entry text, titles, tags, EXIF, or unexpected metadata is present, and confirm the temporary PNG in `recap_share/` is removed after sharing, locking, and relaunching.
 - [ ] Verify `FLAG_SECURE` blocks screenshots on the preview screen and first-share dialog when **Allow screenshots** is off, and check Lite mode / 2 GB RAM phones stay smooth during PNG export.
 
+## 12. Voice notes up to 60 minutes
 
+- [ ] **Record 3 minutes with screen off:** Start recording from the editor, lock the phone and turn the screen off for 3 minutes, confirm the ongoing notification shows **"VELORA is recording a voice note"** with **Pause** and **Stop** actions and no journal content, unlock VELORA, confirm the in-app banner returns you to the recorder, stop and save, and verify the full 3-minute note plays back with smooth seeking, **-15s** / **+15s** buttons, and speeds **0.75x** to **2x**.
+- [ ] **Kill app mid-recording and recover it:** Record for at least 1 minute, force-stop/kill the app process from Recents or system settings, relaunch and unlock VELORA, verify **"Recover unfinished voice note"** appears, tap **Attach to draft**, and confirm the note plays back and temporary files under `cacheDir/audio_temp/sessions/` are deleted. Repeat once and tap **Discard** to verify cleanup.
+- [ ] **Record past 55-minute warning:** Record continuously past **55:00** and confirm the warning displays **"5 minutes left"** while recording remains stable; verify auto-stop and save at **60:00** with **H:MM:SS** display everywhere.
+- [ ] **Take a phone call during recording:** Start recording, receive or place a phone call (or trigger audio focus loss / unplug headphones), confirm recording pauses automatically without losing previously captured audio, and resume or save cleanly afterward.
+- [ ] **Back up and restore a long note:** Create an encrypted backup containing a long voice note, verify **Settings > Storage** reports the voice note total accurately, restore on a clean install (and verify an older pre-Phase-12 backup still restores), and confirm byte-identical playback and seeking.
+
+## 13. Personal picture and onboarding tour
+
+- [ ] **Set a personal picture:** Open **Settings > Appearance > Your picture**, tap **Choose a photo**, confirm the zero-permission system Photo Picker opens, pan and pinch-zoom inside the circular crop screen, save, and verify no plaintext copy exists in app storage.
+- [ ] **Check everywhere the emblem appears:** Confirm the saved picture appears in the home header, navigation rail (wide screens), PIN/lock screen, Settings About, About screen, and notifications (while respecting **Show my picture in notifications** and keeping the small status bar icon as a silhouette). Remove the photo and verify **VELORA default** returns everywhere.
+- [ ] **Add home screen shortcut:** Tap **Add my picture to the home screen**, confirm the honest note about Android launcher icons is visible, confirm the pinned shortcut uses your circular picture labeled **VELORA**, opens `MainActivity`, and handles unsupported launchers gracefully.
+- [ ] **Verify backup v6 and export exclusions:** Export an encrypted backup with a picture, confirm **Replace** restores it (and **Undo** restores the prior photo), confirm **Merge** keeps a local picture and fills in a missing one, confirm an older backup (`v1..v5`) still restores, and confirm the picture never appears in Markdown/PDF exports or recap share cards.
+- [ ] **Run the onboarding tour on a fresh install:** Complete PIN setup and optional restore, confirm the 6-card tour appears once (never behind the lock screen), check page dots, **Skip**, **Back**, **Next**, **Open Backup health** (card 5), **Open Privacy proof** (card 6), and **Write my first entry**.
+- [ ] **Replay tour and update card:** On an existing install updating, confirm **"New here? Take a 1 minute tour"** appears once on the timeline and dismisses cleanly; confirm **Settings > Help > Take the tour** replays it anytime.
+
+## 14. Vector brand mark
+
+- [ ] **Launcher icon masks:** Inspect the adaptive launcher icon in both circle and squircle masks and confirm the open ring, `V`, and amber spark sit centered inside the safe zone with no clipping.
+- [ ] **Themed icon (Android 13+):** Enable themed icons in system settings and confirm the monochrome silhouette renders cleanly as a single color without halos or gradients.
+- [ ] **Splash screen:** Cold-launch the app and confirm the transparent vector mark is centered on the midnight splash background with no portrait image or harsh border.
+- [ ] **Status bar notification icon:** Trigger a writing or backup reminder and confirm the small status bar icon displays the white silhouette cleanly at 24dp.
+- [ ] **Notification picture:** With **Show my picture in notifications** enabled and no custom photo set, confirm the circular notification large icon shows the full-bleed vector mark; toggle the switch off and confirm it is omitted.
+- [ ] **In-app header logo and PIN screen:** Confirm the full-bleed vector mark appears cleanly in the home header, navigation rail (wide screens), splash overlay, PIN/lock screen, Settings About, and About screen with no excessive zoom or cropping.
+- [ ] **Widget icon:** Place the quick capture widget on the home screen and confirm the tinted vector silhouette renders sharply in light and dark themes.

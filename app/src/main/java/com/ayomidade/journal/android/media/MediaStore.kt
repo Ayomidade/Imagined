@@ -30,6 +30,9 @@ class MediaStore(
     private val undoTrashThumbsDir: File get() = File(noBackupRoot, DIR_UNDO_TRASH_THUMBS)
     private val cameraTempDir: File get() = File(cacheRoot, DIR_CAMERA_TEMP)
     private val audioTempDir: File get() = File(cacheRoot, DIR_AUDIO_TEMP)
+    val audioSegmentStore: AudioSegmentStore by lazy {
+        AudioSegmentStore(File(audioTempDir, AudioSegmentStore.DIR_SESSIONS))
+    }
 
     fun mediaFile(uuid: String): File = resolveUuidFile(mediaDir, uuid)
 
@@ -449,7 +452,18 @@ class MediaStore(
          */
         fun cleanupStaleTempFilesStatic(context: Context) {
             deleteDirectoryContents(File(context.cacheDir, DIR_CAMERA_TEMP), overwrite = true)
-            deleteDirectoryContents(File(context.cacheDir, DIR_AUDIO_TEMP), overwrite = true)
+            // Preserve cacheDir/audio_temp/sessions so crash recovery can offer unfinished notes after unlock.
+            val audioDir = File(context.cacheDir, DIR_AUDIO_TEMP)
+            if (audioDir.isDirectory) {
+                audioDir.listFiles()?.forEach { child ->
+                    if (child.name == AudioSegmentStore.DIR_SESSIONS) return@forEach
+                    if (child.isDirectory) {
+                        deleteRecursively(child)
+                    } else {
+                        EncryptedMediaFile.overwriteAndDelete(child)
+                    }
+                }
+            }
             deleteDirectoryContents(File(context.cacheDir, DIR_EXPORT_TEMP), overwrite = true)
             deleteDirectoryContents(File(context.cacheDir, DIR_BACKUP_STAGING), overwrite = false)
             val noBackup = context.noBackupFilesDir

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayomidade.journal.android.R
-import com.ayomidade.journal.android.ui.components.VeloraPortraitAvatar
+import com.ayomidade.journal.android.ui.components.VeloraEmblem
 import com.ayomidade.journal.android.ui.components.VeloraWordmark
 import com.ayomidade.journal.android.ui.components.veloraAmbientBackground
 import com.ayomidade.journal.android.ui.theme.LocalReducedMotion
@@ -108,9 +108,9 @@ fun VeloraSplashOverlay(
                 scaleY = contentScale.value
             },
         ) {
-            VeloraPortraitAvatar(
+            VeloraEmblem(
                 size = 112.dp,
-                showGlowRing = true,
+                framed = false,
                 decorative = false,
             )
             Spacer(modifier = Modifier.height(24.dp))

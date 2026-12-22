@@ -19,6 +19,14 @@ data class BackupAttachment(
 )
 
 @Serializable
+data class BackupProfilePicture(
+    val mimeType: String,
+    val byteSize: Long,
+    val sha256: String,
+    val updatedAt: Long = 0L,
+)
+
+@Serializable
 data class BackupManifest(
     val formatVersion: Int,
     val appVersion: String,
@@ -30,6 +38,7 @@ data class BackupManifest(
     val totalAttachmentBytes: Long = 0L,
     val attachments: List<BackupAttachment> = emptyList(),
     val templateCount: Int? = null,
+    val profilePicture: BackupProfilePicture? = null,
 )
 
 @Serializable
@@ -100,6 +109,8 @@ data class BackupSettings(
     val weeklyReviewNotificationHour: Int? = null,
     val weeklyReviewNotificationMinute: Int? = null,
     val showNotificationPortrait: Boolean? = null,
+    val hasSeenTour: Boolean? = null,
+    val hasSeenTourUpdateCard: Boolean? = null,
 )
 
 @Serializable

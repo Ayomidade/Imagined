@@ -327,8 +327,18 @@ class EncryptedMediaReader(
     val header: EncryptedMediaFile.Header
 
     private var closed = false
-    private var cachedChunkIndex = -1
-    private var cachedChunkBytes: ByteArray? = null
+    private val chunkCache = object : LinkedHashMap<Int, ByteArray>(MAX_CACHED_CHUNKS + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ByteArray>?): Boolean {
+            if (size > MAX_CACHED_CHUNKS) {
+                eldest?.value?.fill(0)
+                return true
+            }
+            return false
+        }
+    }
+
+    internal val cachedChunkCount: Int
+        @Synchronized get() = chunkCache.size
 
     val size: Long
         get() = header.plaintextLength
@@ -401,8 +411,8 @@ class EncryptedMediaReader(
     }
 
     private fun loadChunkLocked(chunkIndex: Int): ByteArray {
-        val existing = cachedChunkBytes
-        if (cachedChunkIndex == chunkIndex && existing != null) {
+        val existing = chunkCache[chunkIndex]
+        if (existing != null) {
             return existing
         }
 
@@ -434,9 +444,7 @@ class EncryptedMediaReader(
                 plain.fill(0)
                 throw MediaException.CorruptFile("Decrypted chunk length mismatch")
             }
-            cachedChunkBytes?.fill(0)
-            cachedChunkBytes = plain
-            cachedChunkIndex = chunkIndex
+            chunkCache[chunkIndex] = plain
             return plain
         } catch (e: MediaException) {
             throw e
@@ -498,10 +506,13 @@ class EncryptedMediaReader(
     override fun close() {
         if (closed) return
         closed = true
-        cachedChunkBytes?.fill(0)
-        cachedChunkBytes = null
-        cachedChunkIndex = -1
+        chunkCache.values.forEach { it.fill(0) }
+        chunkCache.clear()
         keyCopy.fill(0)
         runCatching { raf.close() }
+    }
+
+    companion object {
+        const val MAX_CACHED_CHUNKS = 8
     }
 }

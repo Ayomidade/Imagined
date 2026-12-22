@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -45,51 +46,54 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayomidade.journal.android.R
 import com.ayomidade.journal.android.media.MediaLimits
-import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.RecordingState
 import com.ayomidade.journal.android.media.VoiceNoteRecorderController
+import com.ayomidade.journal.android.media.VoiceRecordingService
 import com.ayomidade.journal.android.media.formatMediaDuration
 import com.ayomidade.journal.android.ui.security.secureDialogProperties
 import com.ayomidade.journal.android.ui.security.secureModalBottomSheetProperties
 import com.ayomidade.journal.android.ui.theme.LocalBrandAccents
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import java.io.File
 
+/**
+ * Recording sheet backed by [VoiceRecordingService] and the app-level [VoiceNoteRecorderController].
+ * Starts the microphone foreground service only after the user explicitly taps Record.
+ * Closing the sheet or locking the phone never discards an active recording.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VoiceRecorderSheet(
-    mediaStore: MediaStore,
-    onCompleted: (file: File, durationMs: Long, wasInterrupted: Boolean, reachedLimit: Boolean) -> Unit,
+    controller: VoiceNoteRecorderController,
+    targetEntryId: Long?,
+    targetDraftKey: Long,
+    isVaultNew: Boolean,
+    onCompleted: (file: File, durationMs: Long, wasInterrupted: Boolean, reachedLimit: Boolean, lowSpaceStopped: Boolean) -> Unit,
     onError: (isLowSpace: Boolean) -> Unit,
+    onJoinFailed: (sessionId: String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val controller = remember { VoiceNoteRecorderController.create(context, mediaStore) }
     val state by controller.state.collectAsStateWithLifecycle()
     val levels = remember { mutableStateListOf<Float>() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accents = LocalBrandAccents.current
+    val active = state as? RecordingState.Active
 
-    LaunchedEffect(Unit) {
-        controller.start()
+    DisposableEffect(controller) {
+        controller.setSheetVisible(true)
+        onDispose { controller.setSheetVisible(false) }
     }
 
-    LaunchedEffect(state is RecordingState.Active) {
-        while (isActive) {
-            delay(100L)
-            controller.tick()
-            val current = controller.state.value
-            if (current is RecordingState.Active && !current.isPaused) {
-                levels.add(current.amplitude.coerceIn(0.08f, 1f))
-                if (levels.size > 32) levels.removeAt(0)
-            }
+    LaunchedEffect(active?.elapsedMs, active?.isPaused) {
+        val current = active ?: return@LaunchedEffect
+        if (!current.isPaused) {
+            levels.add(current.amplitude.coerceIn(0.08f, 1f))
+            if (levels.size > 32) levels.removeAt(0)
         }
     }
 
@@ -97,7 +101,17 @@ fun VoiceRecorderSheet(
         when (val current = state) {
             is RecordingState.Completed -> {
                 controller.consumeResult()
-                onCompleted(current.file, current.durationMs, current.wasInterrupted, current.reachedLimit)
+                onCompleted(
+                    current.file,
+                    current.durationMs,
+                    current.wasInterrupted,
+                    current.reachedLimit,
+                    current.lowSpaceStopped,
+                )
+            }
+            is RecordingState.JoinFailed -> {
+                controller.consumeResult()
+                onJoinFailed(current.sessionId)
             }
             is RecordingState.Error -> {
                 controller.consumeResult()
@@ -107,28 +121,8 @@ fun VoiceRecorderSheet(
         }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        controller.handleBackgroundInterruption()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            if (controller.state.value is RecordingState.Active) {
-                controller.cancelAndDiscard()
-            }
-        }
-    }
-
-    val active = state as? RecordingState.Active
-
     ModalBottomSheet(
-        onDismissRequest = {
-            if (active != null) {
-                controller.stopAndSave()
-            } else {
-                onDismiss()
-            }
-        },
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         properties = secureModalBottomSheetProperties(),
     ) {
@@ -159,92 +153,152 @@ fun VoiceRecorderSheet(
                 modifier = Modifier.testTag("recorder_timer_text"),
             )
 
-            if (active?.isWarning == true) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                ) {
-                    Text(
-                        text = stringResource(R.string.media_recorder_warning),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                }
-            } else if (active?.isPaused == true) {
+            if (active == null) {
                 Text(
-                    text = stringResource(R.string.media_recorder_paused),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = stringResource(R.string.media_recorder_hour_hint),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag("recorder_hour_hint"),
                 )
-            }
-
-            LevelMeter(
-                levels = levels,
-                activeColor = if (active?.isWarning == true) MaterialTheme.colorScheme.error else accents.accentRibbon,
-                inactiveColor = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
                     onClick = {
-                        controller.cancelAndDiscard()
-                        onDismiss()
+                        VoiceRecordingService.startRecording(
+                            context = context,
+                            targetEntryId = targetEntryId,
+                            targetDraftKey = targetDraftKey,
+                            isVaultNew = isVaultNew,
+                        )
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("recorder_discard_button"),
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .testTag("recorder_start_button"),
                 ) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.media_recorder_discard))
+                    Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.media_recorder_start))
                 }
-
-                val isPaused = active?.isPaused == true
-                OutlinedButton(
-                    onClick = { if (isPaused) controller.resume() else controller.pause() },
-                    enabled = active != null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("recorder_pause_resume_button"),
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_cancel))
+                }
+            } else {
+                if (active.isWarning) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.media_recorder_warning),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                } else if (active.pausedByInterruption) {
                     Text(
-                        stringResource(
-                            if (isPaused) R.string.media_recorder_resume else R.string.media_recorder_pause,
-                        ),
+                        text = stringResource(R.string.media_recorder_paused_interruption),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                } else if (active.isPaused) {
+                    Text(
+                        text = stringResource(R.string.media_recorder_paused),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.media_recorder_hour_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
-            }
 
-            Button(
-                onClick = { controller.stopAndSave() },
-                enabled = active != null,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 52.dp)
-                    .testTag("recorder_save_button"),
-            ) {
-                Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.media_recorder_save))
+                LevelMeter(
+                    levels = levels,
+                    activeColor = if (active.isWarning) MaterialTheme.colorScheme.error else accents.accentRibbon,
+                    inactiveColor = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            VoiceRecordingService.sendAction(context, VoiceRecordingService.ACTION_DISCARD)
+                            controller.cancelAndDiscard()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("recorder_discard_button"),
+                    ) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.media_recorder_discard))
+                    }
+
+                    val isPaused = active.isPaused
+                    OutlinedButton(
+                        onClick = {
+                            if (isPaused) {
+                                VoiceRecordingService.sendAction(context, VoiceRecordingService.ACTION_RESUME)
+                            } else {
+                                VoiceRecordingService.sendAction(context, VoiceRecordingService.ACTION_PAUSE)
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("recorder_pause_resume_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (isPaused) R.string.media_recorder_resume else R.string.media_recorder_pause,
+                            ),
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        VoiceRecordingService.sendAction(context, VoiceRecordingService.ACTION_STOP)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .testTag("recorder_save_button"),
+                ) {
+                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.media_recorder_save))
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

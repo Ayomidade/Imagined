@@ -17,7 +17,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 class PrivacyProofTest {
 
     @Test
-    fun mergedManifests_neverDeclareInternetNetworkStateOrForegroundService() {
+    fun mergedManifests_allowOnlyRequiredOfflineAndMicServicePermissions() {
         val root = findRepoRoot()
         val debugManifest = File(
             root,
@@ -58,6 +58,17 @@ class PrivacyProofTest {
             assertTrue("Missing reason for ${perm.permissionName}", reason.isNotBlank())
             assertFalse(perm.permissionName == "android.permission.INTERNET")
             assertFalse(perm.permissionName == "android.permission.ACCESS_NETWORK_STATE")
+            assertFalse(perm.permissionName == "android.permission.READ_PHONE_STATE")
+        }
+        val mappedNames = report.declaredPermissions.map { it.permissionName }.toSet()
+        for (expected in setOf(
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        )) {
+            if (expected in mappedNames) {
+                val entry = report.declaredPermissions.first { it.permissionName == expected }
+                assertTrue(entry.titleRes != com.ayomidade.journal.android.R.string.privacy_perm_other_title)
+            }
         }
 
         val allowedReport = PrivacyProofInspector.inspect(context, allowScreenshots = true)
@@ -79,7 +90,11 @@ class PrivacyProofTest {
         val forbidden = setOf(
             "android.permission.INTERNET",
             "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.READ_PHONE_STATE",
+        )
+        val allowedFgsPermissions = setOf(
             "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         )
         val androidNs = "http://schemas.android.com/apk/res/android"
         val nodes = doc.getElementsByTagName("uses-permission")
@@ -92,9 +107,18 @@ class PrivacyProofTest {
             found.add(name)
             assertFalse(
                 "Forbidden permission $name found in ${manifestFile.path}",
-                name in forbidden || name.startsWith("android.permission.FOREGROUND_SERVICE_"),
+                name in forbidden ||
+                    (name.startsWith("android.permission.FOREGROUND_SERVICE_") && name !in allowedFgsPermissions),
             )
         }
+        assertTrue(
+            "FOREGROUND_SERVICE must be declared in ${manifestFile.path}",
+            "android.permission.FOREGROUND_SERVICE" in found,
+        )
+        assertTrue(
+            "FOREGROUND_SERVICE_MICROPHONE must be declared in ${manifestFile.path}",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE" in found,
+        )
         val sdk23Nodes = doc.getElementsByTagName("uses-permission-sdk-23")
         for (i in 0 until sdk23Nodes.length) {
             val el = sdk23Nodes.item(i)
@@ -103,9 +127,28 @@ class PrivacyProofTest {
                 ?: continue
             assertFalse(
                 "Forbidden permission $name found in ${manifestFile.path}",
-                name in forbidden || name.startsWith("android.permission.FOREGROUND_SERVICE_"),
+                name in forbidden ||
+                    (name.startsWith("android.permission.FOREGROUND_SERVICE_") && name !in allowedFgsPermissions),
             )
         }
+        val services = doc.getElementsByTagName("service")
+        var foundVoiceService = false
+        for (i in 0 until services.length) {
+            val el = services.item(i)
+            val name = el.attributes?.getNamedItemNS(androidNs, "name")?.nodeValue
+                ?: el.attributes?.getNamedItem("android:name")?.nodeValue
+                ?: continue
+            if (name.endsWith(".media.VoiceRecordingService")) {
+                foundVoiceService = true
+                val exported = el.attributes?.getNamedItemNS(androidNs, "exported")?.nodeValue
+                    ?: el.attributes?.getNamedItem("android:exported")?.nodeValue
+                val fgsType = el.attributes?.getNamedItemNS(androidNs, "foregroundServiceType")?.nodeValue
+                    ?: el.attributes?.getNamedItem("android:foregroundServiceType")?.nodeValue
+                assertEquals("VoiceRecordingService must not be exported", "false", exported)
+                assertEquals("VoiceRecordingService must be microphone type", "microphone", fgsType)
+            }
+        }
+        assertTrue("VoiceRecordingService must be declared in ${manifestFile.path}", foundVoiceService)
     }
 
     private fun findRepoRoot(): File {

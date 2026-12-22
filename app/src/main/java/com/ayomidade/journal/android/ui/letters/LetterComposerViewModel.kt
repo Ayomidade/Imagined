@@ -269,6 +269,7 @@ class LetterComposerViewModel(
         durationMs: Long,
         wasInterrupted: Boolean,
         reachedLimit: Boolean,
+        lowSpaceStopped: Boolean = false,
     ) {
         applicationScope.launch {
             _uiState.update { it.copy(isProcessingMedia = true) }
@@ -282,6 +283,7 @@ class LetterComposerViewModel(
                 )
                 persistDraftImmediately()
                 when {
+                    lowSpaceStopped -> _messages.tryEmit(R.string.media_recorder_saved_low_space)
                     reachedLimit -> _messages.tryEmit(R.string.media_recorder_saved_limit)
                     wasInterrupted -> _messages.tryEmit(R.string.media_recorder_saved_interrupted)
                 }

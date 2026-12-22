@@ -93,6 +93,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 hasSeenRecapShareNotice = prefs[KEY_SEEN_RECAP_SHARE_NOTICE] ?: false,
                 yearlyBackupCounts = decodeYearCounts(prefs[KEY_YEARLY_BACKUP_COUNTS]),
                 showNotificationPortrait = prefs[KEY_SHOW_NOTIFICATION_PORTRAIT] ?: true,
+                hasSeenTour = prefs[KEY_HAS_SEEN_TOUR] ?: false,
+                hasSeenTourUpdateCard = prefs[KEY_HAS_SEEN_TOUR_UPDATE_CARD] ?: false,
+                pendingInitialTour = prefs[KEY_PENDING_INITIAL_TOUR] ?: false,
+                safetySnapshotHadProfilePicture = prefs[KEY_SAFETY_SNAPSHOT_HAD_PICTURE] ?: false,
+                profilePictureSha256 = prefs[KEY_PROFILE_PICTURE_SHA256],
+                profilePictureUpdatedAt = prefs[KEY_PROFILE_PICTURE_UPDATED_AT] ?: 0L,
             )
         }
 
@@ -199,6 +205,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         weeklyReviewNotificationHour: Int? = null,
         weeklyReviewNotificationMinute: Int? = null,
         showNotificationPortrait: Boolean? = null,
+        hasSeenTour: Boolean? = null,
+        hasSeenTourUpdateCard: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             themeMode?.let { prefs[KEY_THEME_MODE] = it.storageValue }
@@ -224,6 +232,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             weeklyReviewNotificationHour?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_HOUR] = it.coerceIn(0, 23) }
             weeklyReviewNotificationMinute?.let { prefs[KEY_WEEKLY_REVIEW_NOTIF_MINUTE] = it.coerceIn(0, 59) }
             showNotificationPortrait?.let { prefs[KEY_SHOW_NOTIFICATION_PORTRAIT] = it }
+            hasSeenTour?.let {
+                prefs[KEY_HAS_SEEN_TOUR] = it
+                if (it) prefs[KEY_PENDING_INITIAL_TOUR] = false
+            }
+            hasSeenTourUpdateCard?.let { prefs[KEY_HAS_SEEN_TOUR_UPDATE_CARD] = it }
         }
     }
 
@@ -298,10 +311,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_REMINDER_DISMISSED_UNTIL] = untilMillis }
     }
 
-    suspend fun recordSafetySnapshot(atMillis: Long, entryCount: Int) {
+    suspend fun recordSafetySnapshot(
+        atMillis: Long,
+        entryCount: Int,
+        hadProfilePicture: Boolean = false,
+    ) {
         dataStore.edit {
             it[KEY_SAFETY_SNAPSHOT_AT] = atMillis
             it[KEY_SAFETY_SNAPSHOT_ENTRY_COUNT] = entryCount
+            it[KEY_SAFETY_SNAPSHOT_HAD_PICTURE] = hadProfilePicture
         }
     }
 
@@ -309,6 +327,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit {
             it.remove(KEY_SAFETY_SNAPSHOT_AT)
             it.remove(KEY_SAFETY_SNAPSHOT_ENTRY_COUNT)
+            it.remove(KEY_SAFETY_SNAPSHOT_HAD_PICTURE)
         }
     }
 
@@ -435,6 +454,38 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_SHOW_NOTIFICATION_PORTRAIT] = show }
     }
 
+    suspend fun markInitialPinCreatedForTour() {
+        dataStore.edit {
+            it[KEY_PENDING_INITIAL_TOUR] = true
+            it[KEY_HAS_SEEN_TOUR] = false
+            it[KEY_HAS_SEEN_TOUR_UPDATE_CARD] = true
+        }
+    }
+
+    suspend fun markTourCompletedOrSkipped() {
+        dataStore.edit {
+            it[KEY_HAS_SEEN_TOUR] = true
+            it[KEY_HAS_SEEN_TOUR_UPDATE_CARD] = true
+            it[KEY_PENDING_INITIAL_TOUR] = false
+        }
+    }
+
+    suspend fun markTourUpdateCardSeen() {
+        dataStore.edit { it[KEY_HAS_SEEN_TOUR_UPDATE_CARD] = true }
+    }
+
+    suspend fun setProfilePictureMetadata(sha256: String?, updatedAt: Long) {
+        dataStore.edit {
+            if (sha256.isNullOrBlank()) {
+                it.remove(KEY_PROFILE_PICTURE_SHA256)
+                it.remove(KEY_PROFILE_PICTURE_UPDATED_AT)
+            } else {
+                it[KEY_PROFILE_PICTURE_SHA256] = sha256
+                it[KEY_PROFILE_PICTURE_UPDATED_AT] = updatedAt
+            }
+        }
+    }
+
     companion object {
         const val DEFAULT_REMINDER_HOUR = 20
         const val DEFAULT_REMINDER_MINUTE = 0
@@ -504,6 +555,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_SEEN_RECAP_SHARE_NOTICE = booleanPreferencesKey("seen_recap_share_notice")
         private val KEY_YEARLY_BACKUP_COUNTS = stringPreferencesKey("yearly_backup_counts")
         private val KEY_SHOW_NOTIFICATION_PORTRAIT = booleanPreferencesKey("show_notification_portrait")
+        private val KEY_HAS_SEEN_TOUR = booleanPreferencesKey("has_seen_tour")
+        private val KEY_HAS_SEEN_TOUR_UPDATE_CARD = booleanPreferencesKey("has_seen_tour_update_card")
+        private val KEY_PENDING_INITIAL_TOUR = booleanPreferencesKey("pending_initial_tour")
+        private val KEY_SAFETY_SNAPSHOT_HAD_PICTURE = booleanPreferencesKey("safety_snapshot_had_profile_picture")
+        private val KEY_PROFILE_PICTURE_SHA256 = stringPreferencesKey("profile_picture_sha256")
+        private val KEY_PROFILE_PICTURE_UPDATED_AT = longPreferencesKey("profile_picture_updated_at")
 
         fun encodeDays(days: Set<Int>): String =
             days.filter { it in 1..7 }.sorted().joinToString(",")

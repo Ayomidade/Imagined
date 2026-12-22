@@ -12,6 +12,7 @@ import com.ayomidade.journal.android.letters.LetterStatusEvaluator
 import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.media.ProfilePictureStore
 import com.ayomidade.journal.android.model.CalendarDate
 import com.ayomidade.journal.android.model.ThemeMode
 import com.ayomidade.journal.android.model.WeekStart
@@ -54,6 +55,7 @@ class BackupManager(
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val todayProvider: () -> CalendarDate = CalendarDate::today,
     private val onAfterRestore: suspend () -> Unit = {},
+    private val profilePictureStore: ProfilePictureStore? = null,
 ) {
     private val appContext = context.applicationContext
     private val entryDao = database.entryDao()
@@ -68,6 +70,7 @@ class BackupManager(
 
     fun clearStagedRestore() {
         mediaStore?.clearStaging()
+        profilePictureStore?.clearStaged()
     }
 
     suspend fun cleanupShareCache() = withContext(ioDispatcher) {
@@ -276,12 +279,15 @@ class BackupManager(
             inspectStream(stream, passCopy, onProgress)
         } catch (e: CancellationException) {
             mediaStore?.clearStaging()
+            profilePictureStore?.clearStaged()
             throw e
         } catch (e: BackupException) {
             mediaStore?.clearStaging()
+            profilePictureStore?.clearStaged()
             throw e
         } catch (e: Exception) {
             mediaStore?.clearStaging()
+            profilePictureStore?.clearStaged()
             throw e.findBackupException() ?: BackupException.IoError(e)
         } finally {
             passCopy.fill('\u0000')
@@ -305,12 +311,15 @@ class BackupManager(
             )
         } catch (e: CancellationException) {
             mediaStore?.clearStaging()
+            profilePictureStore?.clearStaged()
             throw e
         } catch (e: BackupException) {
             mediaStore?.clearStaging()
+            profilePictureStore?.clearStaged()
             throw e
         } catch (e: Exception) {
             mediaStore?.clearStaging()
+            profilePictureStore?.clearStaged()
             throw e.findBackupException() ?: BackupException.IoError(e)
         } finally {
             passCopy.fill('\u0000')
@@ -338,6 +347,7 @@ class BackupManager(
         var movedMergeUuids: List<String> = emptyList()
         var snapshotAt = 0L
         var snapshotEntryCount = 0
+        var snapshotHadPicture = false
 
         if (mode == RestoreMode.REPLACE) {
             onProgress(BackupProgress(BackupStage.SAVING_SNAPSHOT, isCancellable = false))
@@ -346,6 +356,8 @@ class BackupManager(
             snapshotEntryCount = currentData.entries.count {
                 !it.hidden && !LetterStatusEvaluator.isUnopenedLetter(it.kind, it.openedAt)
             }
+            snapshotHadPicture = profilePictureStore?.exists() == true
+            profilePictureStore?.snapshotCurrentForReplace()
             safetySnapshotStore.saveStaged(currentManifest, currentData)
             stagedSnapshot = true
         }
@@ -391,14 +403,43 @@ class BackupManager(
             }
             if (stagedSnapshot) {
                 runCatching { safetySnapshotStore.rollbackStaged() }
+                runCatching { profilePictureStore?.deleteSnapshot() }
             }
             throw e
+        }
+
+        val picMeta = parsed.manifest.profilePicture
+        if (profilePictureStore != null) {
+            when (mode) {
+                RestoreMode.REPLACE -> {
+                    if (parsed.manifest.formatVersion >= 6) {
+                        profilePictureStore.applyStagedForReplace(backupHasPicture = picMeta != null)
+                        if (picMeta != null && profilePictureStore.exists()) {
+                            settingsRepository.setProfilePictureMetadata(picMeta.sha256, picMeta.updatedAt)
+                        } else {
+                            settingsRepository.setProfilePictureMetadata(null, 0L)
+                        }
+                    } else {
+                        profilePictureStore.clearStaged()
+                    }
+                }
+                RestoreMode.MERGE -> {
+                    val applied = profilePictureStore.applyStagedForMerge(backupHasPicture = picMeta != null)
+                    if (applied && picMeta != null) {
+                        settingsRepository.setProfilePictureMetadata(picMeta.sha256, picMeta.updatedAt)
+                    }
+                }
+            }
         }
 
         if (stagedSnapshot) {
             safetySnapshotStore.commitStaged()
             store?.commitReplaceMediaSwap()
-            settingsRepository.recordSafetySnapshot(snapshotAt, snapshotEntryCount)
+            settingsRepository.recordSafetySnapshot(
+                atMillis = snapshotAt,
+                entryCount = snapshotEntryCount,
+                hadProfilePicture = snapshotHadPicture,
+            )
         } else {
             store?.clearStaging()
         }
@@ -449,7 +490,15 @@ class BackupManager(
             throw e
         }
 
+        val hadPictureBeforeReplace = settingsRepository.settings.first().safetySnapshotHadProfilePicture
         store?.commitUndoMediaSwap()
+        profilePictureStore?.restoreFromSnapshot(hadPictureBeforeReplace = hadPictureBeforeReplace)
+        if (hadPictureBeforeReplace && profilePictureStore?.exists() == true) {
+            val snapPic = snapshot.manifest.profilePicture
+            settingsRepository.setProfilePictureMetadata(snapPic?.sha256, snapPic?.updatedAt ?: 0L)
+        } else {
+            settingsRepository.setProfilePictureMetadata(null, 0L)
+        }
         mediaBitmapCache?.clear()
         attachmentRepository?.runOrphanCleanup()
 
@@ -467,6 +516,7 @@ class BackupManager(
     suspend fun deleteSafetySnapshot() = withContext(ioDispatcher) {
         safetySnapshotStore.delete()
         mediaStore?.deleteSafetySnapshotMedia()
+        profilePictureStore?.deleteSnapshot()
         settingsRepository.clearSafetySnapshot()
     }
 
@@ -517,6 +567,11 @@ class BackupManager(
                         includeAttachmentFiles = true,
                         openAttachmentStream = { uuid ->
                             store?.openMediaInputStream(uuid) ?: throw BackupException.MissingMedia()
+                        },
+                        openProfilePictureStream = if (manifest.profilePicture != null) {
+                            { profilePictureStore?.openInputStream() ?: throw BackupException.MissingMedia() }
+                        } else {
+                            null
                         },
                         onBytesWritten = { delta ->
                             writtenBytes += delta.toLong()
@@ -641,6 +696,16 @@ class BackupManager(
                         throw BackupException.CorruptFile()
                     }
                 },
+                onProfilePictureStream = { picMeta, picStream ->
+                    val picStore = profilePictureStore ?: return@readAndValidate
+                    val writtenSha = picStore.writeStagedFromStream(
+                        input = picStream,
+                        plaintextLength = picMeta.byteSize,
+                    )
+                    if (!writtenSha.equals(picMeta.sha256, ignoreCase = true)) {
+                        throw BackupException.CorruptFile()
+                    }
+                },
                 checkCancelled = { ctx.ensureActive() },
             )
         }
@@ -733,7 +798,8 @@ class BackupManager(
             actual.attachmentCount != expected.attachmentCount ||
             actual.templateCount != expected.templateCount ||
             actual.totalAttachmentBytes != expected.totalAttachmentBytes ||
-            actual.createdAt != expected.createdAt
+            actual.createdAt != expected.createdAt ||
+            actual.profilePicture != expected.profilePicture
         ) {
             throw BackupException.CorruptFile()
         }
@@ -770,6 +836,8 @@ class BackupManager(
             weeklyReviewNotificationHour = restored?.weeklyReviewNotificationHour,
             weeklyReviewNotificationMinute = restored?.weeklyReviewNotificationMinute,
             showNotificationPortrait = restored?.showNotificationPortrait,
+            hasSeenTour = restored?.hasSeenTour,
+            hasSeenTourUpdateCard = restored?.hasSeenTourUpdateCard,
         )
     }
 
@@ -844,6 +912,16 @@ class BackupManager(
             )
         }
         val totalAttBytes = backupAttachments.sumOf { it.byteSize }
+        val profilePictureMeta = profilePictureStore?.readMetadataOrNull(
+            updatedAtHint = settings.profilePictureUpdatedAt,
+        )?.let { meta ->
+            BackupProfilePicture(
+                mimeType = meta.mimeType,
+                byteSize = meta.byteSize,
+                sha256 = meta.sha256,
+                updatedAt = meta.updatedAt,
+            )
+        }
         val now = clockMillis()
         val manifest = BackupManifest(
             formatVersion = BackupCrypto.CURRENT_FORMAT_VERSION,
@@ -856,6 +934,7 @@ class BackupManager(
             totalAttachmentBytes = totalAttBytes,
             attachments = backupAttachments,
             templateCount = backupTemplates.size,
+            profilePicture = profilePictureMeta,
         )
         // Intentionally excludes main and vault PIN hashes, salts, lockouts, Keystore keys,
         // DB/media keys, security settings, notification permission state, and local cache fields.
@@ -887,6 +966,8 @@ class BackupManager(
                 weeklyReviewNotificationHour = settings.weeklyReviewNotificationHour,
                 weeklyReviewNotificationMinute = settings.weeklyReviewNotificationMinute,
                 showNotificationPortrait = settings.showNotificationPortrait,
+                hasSeenTour = settings.hasSeenTour,
+                hasSeenTourUpdateCard = settings.hasSeenTourUpdateCard,
             ),
         )
         return manifest to data

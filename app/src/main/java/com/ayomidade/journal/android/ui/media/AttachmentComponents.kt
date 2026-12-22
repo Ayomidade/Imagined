@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,6 +27,8 @@ import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -222,6 +227,7 @@ fun EncryptedPhotoThumbnail(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceNotePlayerRow(
     attachment: Attachment,
@@ -229,6 +235,9 @@ fun VoiceNotePlayerRow(
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
     onRemove: (() -> Unit)? = null,
+    onSkipBackward: (() -> Unit)? = null,
+    onSkipForward: (() -> Unit)? = null,
+    onCycleSpeed: (() -> Unit)? = null,
     index: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -352,6 +361,75 @@ fun VoiceNotePlayerRow(
                             .semantics { contentDescription = seekCd }
                             .testTag("voice_note_slider_$index"),
                     )
+                    if (isActive && (onSkipBackward != null || onSkipForward != null || onCycleSpeed != null)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (onSkipBackward != null) {
+                                val backCd = stringResource(R.string.media_voice_back_15_cd)
+                                TextButton(
+                                    onClick = onSkipBackward,
+                                    enabled = !isLoading,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = backCd }
+                                        .testTag("voice_note_back15_$index"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FastRewind,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.media_voice_back_15_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                            if (onSkipForward != null) {
+                                val fwdCd = stringResource(R.string.media_voice_fwd_15_cd)
+                                TextButton(
+                                    onClick = onSkipForward,
+                                    enabled = !isLoading,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = fwdCd }
+                                        .testTag("voice_note_fwd15_$index"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.media_voice_fwd_15_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.FastForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            if (onCycleSpeed != null) {
+                                val speedLabel = playbackState.speedLabel
+                                val speedCd = stringResource(R.string.media_voice_speed_cd, speedLabel)
+                                TextButton(
+                                    onClick = onCycleSpeed,
+                                    enabled = !isLoading,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = speedCd }
+                                        .testTag("voice_note_speed_$index"),
+                                ) {
+                                    Text(
+                                        text = speedLabel,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

@@ -51,6 +51,7 @@ sealed interface HomeUiState {
         val pendingDraft: Draft?,
         val promptOfTheDay: WritingPrompt? = null,
         val letterCounts: LetterSummaryCounts = LetterSummaryCounts(),
+        val showTourUpdateCard: Boolean = false,
     ) : HomeUiState
 
     data class Content(
@@ -72,6 +73,7 @@ sealed interface HomeUiState {
         val hiddenPatternTypes: Set<PatternType> = emptySet(),
         val weeklyReviewCard: WeeklyReviewData? = null,
         val yearReviewFeaturedYear: Int? = null,
+        val showTourUpdateCard: Boolean = false,
     ) : HomeUiState
 }
 
@@ -241,11 +243,16 @@ class HomeViewModel(
         } else {
             null
         }
+        val showTourUpdateCard = settings.onboardingComplete &&
+            !settings.hasSeenTour &&
+            !settings.hasSeenTourUpdateCard &&
+            !settings.pendingInitialTour
         if (entries.isEmpty()) {
             HomeUiState.Empty(
                 pendingDraft = visibleDraft,
                 promptOfTheDay = prompt,
                 letterCounts = features.letterCounts,
+                showTourUpdateCard = showTourUpdateCard,
             )
         } else {
             val groups = entries
@@ -293,6 +300,7 @@ class HomeViewModel(
                 } else {
                     null
                 },
+                showTourUpdateCard = showTourUpdateCard,
             )
         }
     }.stateIn(
@@ -316,6 +324,12 @@ class HomeViewModel(
             settingsRepository.dismissBackupReminderUntil(
                 BackupReminderPolicy.dismissUntilMillis(clockMillis()),
             )
+        }
+    }
+
+    fun dismissTourUpdateCard() {
+        viewModelScope.launch {
+            settingsRepository.markTourUpdateCardSeen()
         }
     }
 

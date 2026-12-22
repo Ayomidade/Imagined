@@ -476,6 +476,9 @@ fun EntryDetailPane(
                             playbackState = playbackState,
                             onTogglePlay = { voiceNotePlayer.togglePlay(note) },
                             onSeek = { pos -> voiceNotePlayer.seekTo(note.uuid, pos) },
+                            onSkipBackward = { voiceNotePlayer.skipBy(note.uuid, -VoiceNotePlayer.SKIP_INTERVAL_MS) },
+                            onSkipForward = { voiceNotePlayer.skipBy(note.uuid, VoiceNotePlayer.SKIP_INTERVAL_MS) },
+                            onCycleSpeed = voiceNotePlayer::cyclePlaybackSpeed,
                             index = index,
                         )
                     }

@@ -54,6 +54,7 @@ import com.ayomidade.journal.android.media.MediaBitmapCache
 import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
 import com.ayomidade.journal.android.media.PlaybackState
+import com.ayomidade.journal.android.media.VoiceNoteRecorderController
 import com.ayomidade.journal.android.model.Attachment
 import com.ayomidade.journal.android.security.AppLockManager
 import com.ayomidade.journal.android.ui.media.MicPermissionDeniedDialog
@@ -72,15 +73,22 @@ internal fun EditorAttachmentSection(
     photoColumns: Int,
     bitmapCache: MediaBitmapCache,
     mediaStore: MediaStore,
+    voiceRecorderController: VoiceNoteRecorderController,
+    targetEntryId: Long?,
+    targetDraftKey: Long,
+    isVaultNew: Boolean,
     appLockManager: AppLockManager,
     playbackState: PlaybackState,
     onPhotosSelected: (List<Uri>) -> Unit,
     onCameraPhotoCaptured: (File) -> Unit,
     onCameraPhotoCancelled: (File) -> Unit,
-    onVoiceNoteRecorded: (File, Long, Boolean, Boolean) -> Unit,
+    onVoiceNoteRecorded: (File, Long, Boolean, Boolean, Boolean) -> Unit,
     onStopPlayback: () -> Unit,
     onTogglePlay: (Attachment) -> Unit,
     onSeek: (String, Long) -> Unit,
+    onSkipBackward: ((String) -> Unit)? = null,
+    onSkipForward: ((String) -> Unit)? = null,
+    onCycleSpeed: (() -> Unit)? = null,
     onPhotoClick: (photos: List<Attachment>, index: Int) -> Unit,
     onRemoveAttachment: (Attachment) -> Unit,
     onShowMessage: (Int) -> Unit,
@@ -258,14 +266,21 @@ internal fun EditorAttachmentSection(
 
     if (showRecorderSheet) {
         VoiceRecorderSheet(
-            mediaStore = mediaStore,
-            onCompleted = { file, durationMs, wasInterrupted, reachedLimit ->
+            controller = voiceRecorderController,
+            targetEntryId = targetEntryId,
+            targetDraftKey = targetDraftKey,
+            isVaultNew = isVaultNew,
+            onCompleted = { file, durationMs, wasInterrupted, reachedLimit, lowSpaceStopped ->
                 showRecorderSheet = false
-                onVoiceNoteRecorded(file, durationMs, wasInterrupted, reachedLimit)
+                onVoiceNoteRecorded(file, durationMs, wasInterrupted, reachedLimit, lowSpaceStopped)
             },
             onError = { isLowSpace ->
                 showRecorderSheet = false
                 onShowMessage(if (isLowSpace) R.string.media_low_space else R.string.media_recorder_error)
+            },
+            onJoinFailed = { _ ->
+                showRecorderSheet = false
+                onShowMessage(R.string.media_recorder_join_failed)
             },
             onDismiss = { showRecorderSheet = false },
         )
@@ -389,6 +404,9 @@ internal fun EditorAttachmentSection(
                         playbackState = playbackState,
                         onTogglePlay = { onTogglePlay(note) },
                         onSeek = { pos -> onSeek(note.uuid, pos) },
+                        onSkipBackward = onSkipBackward?.let { cb -> { cb(note.uuid) } },
+                        onSkipForward = onSkipForward?.let { cb -> { cb(note.uuid) } },
+                        onCycleSpeed = onCycleSpeed,
                         onRemove = { onRemoveAttachment(note) },
                         index = index,
                     )

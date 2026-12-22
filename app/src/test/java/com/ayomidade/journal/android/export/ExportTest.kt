@@ -214,7 +214,7 @@ class ExportTest {
         assertTrue(md.contains("\"tag:with \\\"quotes\\\"\\\\slash\""))
         assertTrue(md.contains("\uD83C\uDF1F \u0645\u0631\u062D\u0628\u0627 \u65E5\u672C\u8A9E"))
         assertTrue(md.contains("![Photo](media/$photoUuid.jpg)"))
-        assertTrue(md.contains("[Voice note, 0:42](media/$audioUuid.m4a)"))
+        assertTrue(md.contains("[Voice note, 0:00:42](media/$audioUuid.m4a)"))
         assertTrue(md.contains("*(Attachment missing)*"))
 
         val indexMd = entries.getValue("index.md").toString(Charsets.UTF_8)

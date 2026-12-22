@@ -112,9 +112,9 @@ fun VeloraIllustration(
             }
         }
         if (kind == VeloraIllustrationKind.ONBOARDING_SPACE) {
-            VeloraPortraitAvatar(
+            VeloraEmblem(
                 size = size * 0.48f,
-                showGlowRing = true,
+                framed = false,
                 decorative = true,
                 modifier = Modifier.offset(y = floatOffsetDp * 0.65f),
             )

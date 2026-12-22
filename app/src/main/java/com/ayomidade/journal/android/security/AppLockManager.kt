@@ -84,6 +84,7 @@ class AppLockManager(
             val record = pinHasher.hashNewPin(pin)
             pinVault.savePinRecord(record)
             settingsRepository.setOnboardingComplete(true)
+            settingsRepository.markInitialPinCreatedForTour()
         }
         _gateState.value = LockGateState.PostSetupRestore
     }

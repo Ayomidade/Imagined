@@ -87,3 +87,7 @@ data class LetterOpeningRoute(
     val entryId: Long,
     val openedEarly: Boolean = false,
 )
+
+@Serializable
+data object OnboardingTourRoute
+

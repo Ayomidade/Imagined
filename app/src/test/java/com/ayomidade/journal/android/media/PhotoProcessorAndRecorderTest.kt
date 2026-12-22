@@ -120,7 +120,7 @@ class PhotoProcessorAndRecorderTest {
     }
 
     @Test
-    fun voiceRecorder_warnsAt145ExcludesPausedTimeAndAutoStopsAt200() {
+    fun voiceRecorder_warnsAt5500ExcludesPausedTimeAndAutoStopsAt6000() {
         val store = createIsolatedMediaStore()
         val clock = AtomicLong(10_000L)
         val fakeBackend = FakeRecorderBackend()
@@ -135,33 +135,33 @@ class PhotoProcessorAndRecorderTest {
         assertTrue(controller.start())
         assertTrue(controller.state.value is RecordingState.Active)
 
-        // Advance 60 seconds -> no warning yet.
-        clock.addAndGet(60_000L)
+        // Advance 30 minutes -> no warning yet.
+        clock.addAndGet(30L * 60_000L)
         controller.tick()
-        val at60 = controller.state.value as RecordingState.Active
-        assertEquals(60_000L, at60.elapsedMs)
-        assertFalse(at60.isWarning)
-        assertFalse(at60.isPaused)
+        val at30m = controller.state.value as RecordingState.Active
+        assertEquals(30L * 60_000L, at30m.elapsedMs)
+        assertFalse(at30m.isWarning)
+        assertFalse(at30m.isPaused)
 
-        // Pause for 30 seconds; paused time must NOT count toward elapsed time.
+        // Pause for 10 minutes; paused time must NOT count toward elapsed time.
         controller.pause()
-        clock.addAndGet(30_000L)
+        clock.addAndGet(10L * 60_000L)
         controller.tick()
         val paused = controller.state.value as RecordingState.Active
         assertTrue(paused.isPaused)
-        assertEquals(60_000L, paused.elapsedMs)
+        assertEquals(30L * 60_000L, paused.elapsedMs)
 
-        // Resume and advance 45 seconds -> total active = 105s (1:45), warning triggers.
+        // Resume and advance 25 minutes -> total active = 55:00, warning triggers.
         controller.resume()
-        clock.addAndGet(45_000L)
+        clock.addAndGet(25L * 60_000L)
         controller.tick()
-        val at105 = controller.state.value as RecordingState.Active
-        assertFalse(at105.isPaused)
-        assertEquals(105_000L, at105.elapsedMs)
-        assertTrue(at105.isWarning)
+        val at55m = controller.state.value as RecordingState.Active
+        assertFalse(at55m.isPaused)
+        assertEquals(MediaLimits.AUDIO_WARNING_DURATION_MS, at55m.elapsedMs)
+        assertTrue(at55m.isWarning)
 
-        // Advance 15 more seconds -> total active = 120s (2:00), auto-stops and saves.
-        clock.addAndGet(15_000L)
+        // Advance 5 more minutes -> total active = 60:00, auto-stops and saves.
+        clock.addAndGet(5L * 60_000L)
         controller.tick()
         val completed = controller.state.value as RecordingState.Completed
         assertEquals(MediaLimits.MAX_AUDIO_DURATION_MS, completed.durationMs)

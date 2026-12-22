@@ -5,6 +5,7 @@ import com.ayomidade.journal.android.letters.EntryKind
 import com.ayomidade.journal.android.letters.LetterConstants
 import com.ayomidade.journal.android.media.MediaLimits
 import com.ayomidade.journal.android.media.MediaStore
+import com.ayomidade.journal.android.media.ProfilePictureProcessor
 import com.ayomidade.journal.android.model.AttachmentType
 import com.ayomidade.journal.android.model.CalendarDate
 import kotlinx.coroutines.CancellationException
@@ -32,6 +33,7 @@ object BackupArchive {
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
     const val ATTACHMENTS_DIR = "attachments/"
+    const val PROFILE_PICTURE_ENTRY = "profile_picture.bin"
 
     private const val MAX_MANIFEST_BYTES = 16L * 1024L * 1024L
     private const val MAX_DATA_BYTES = 268_435_456L
@@ -54,6 +56,7 @@ object BackupArchive {
         data: BackupData,
         includeAttachmentFiles: Boolean = true,
         openAttachmentStream: ((uuid: String) -> InputStream)? = null,
+        openProfilePictureStream: (() -> InputStream)? = null,
         onBytesWritten: (Int) -> Unit = {},
         checkCancelled: () -> Unit = {},
     ) {
@@ -111,6 +114,43 @@ object BackupArchive {
                 }
             }
 
+            if (includeAttachmentFiles && manifest.profilePicture != null) {
+                val picMeta = manifest.profilePicture
+                val opener = openProfilePictureStream ?: throw BackupException.MissingMedia()
+                zos.setLevel(Deflater.NO_COMPRESSION)
+                val buffer = ByteArray(STREAM_BUFFER_SIZE)
+                try {
+                    checkCancelled()
+                    zos.putNextEntry(ZipEntry(PROFILE_PICTURE_ENTRY))
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var totalRead = 0L
+                    opener().use { input ->
+                        while (true) {
+                            checkCancelled()
+                            val n = input.read(buffer)
+                            if (n == -1) break
+                            totalRead += n.toLong()
+                            if (totalRead > picMeta.byteSize) {
+                                throw BackupException.CorruptFile()
+                            }
+                            digest.update(buffer, 0, n)
+                            zos.write(buffer, 0, n)
+                            onBytesWritten(n)
+                        }
+                    }
+                    if (totalRead != picMeta.byteSize) {
+                        throw BackupException.CorruptFile()
+                    }
+                    val actualSha = digest.digest().toHexLower()
+                    if (!actualSha.equals(picMeta.sha256, ignoreCase = true)) {
+                        throw BackupException.CorruptFile()
+                    }
+                    zos.closeEntry()
+                } finally {
+                    buffer.fill(0)
+                }
+            }
+
             zos.finish()
         }
     }
@@ -122,6 +162,7 @@ object BackupArchive {
         expectAttachmentFiles: Boolean = true,
         onManifestParsed: ((BackupManifest) -> Unit)? = null,
         onAttachmentStream: ((BackupAttachment, InputStream) -> Unit)? = null,
+        onProfilePictureStream: ((BackupProfilePicture, InputStream) -> Unit)? = null,
         onBytesRead: (Int) -> Unit = {},
         checkCancelled: () -> Unit = {},
     ): ParsedBackup {
@@ -130,6 +171,7 @@ object BackupArchive {
         var data: BackupData? = null
         var hasAttachmentsDir = false
         val seenAttachmentUuids = HashSet<String>()
+        var seenProfilePicture = false
 
         try {
             val zis = ZipInputStream(input)
@@ -195,6 +237,33 @@ object BackupArchive {
                             throw BackupException.CorruptFile()
                         }
                     }
+                    name == PROFILE_PICTURE_ENTRY && !entry.isDirectory -> {
+                        if (!expectAttachmentFiles) throw BackupException.CorruptFile()
+                        val currentManifest = manifest ?: throw BackupException.CorruptFile()
+                        if (currentManifest.formatVersion < 6) throw BackupException.CorruptFile()
+                        val picMeta = currentManifest.profilePicture ?: throw BackupException.CorruptFile()
+                        if (seenProfilePicture) throw BackupException.CorruptFile()
+                        seenProfilePicture = true
+
+                        val hashing = HashingBoundedNonClosingInputStream(
+                            delegate = zis,
+                            maxBytes = picMeta.byteSize,
+                            checkCancelled = checkCancelled,
+                            onBytesRead = onBytesRead,
+                        )
+                        if (onProfilePictureStream != null) {
+                            onProfilePictureStream(picMeta, hashing)
+                            hashing.drain()
+                        } else {
+                            hashing.drain()
+                        }
+                        if (hashing.bytesRead != picMeta.byteSize) {
+                            throw BackupException.CorruptFile()
+                        }
+                        if (!hashing.sha256Hex().equals(picMeta.sha256, ignoreCase = true)) {
+                            throw BackupException.CorruptFile()
+                        }
+                    }
                     else -> {
                         throw BackupException.CorruptFile()
                     }
@@ -224,6 +293,7 @@ object BackupArchive {
             manifest = parsedManifest,
             data = parsedData,
             seenAttachmentCount = seenAttachmentUuids.size,
+            seenProfilePicture = seenProfilePicture,
             expectAttachmentFiles = expectAttachmentFiles,
         )
     }
@@ -290,18 +360,31 @@ object BackupArchive {
         if (sumBytes != manifest.totalAttachmentBytes) {
             throw BackupException.CorruptFile()
         }
+        val pic = manifest.profilePicture
+        if (pic != null) {
+            if (manifest.formatVersion < 6) throw BackupException.CorruptFile()
+            if (!ProfilePictureProcessor.isSupportedBackupMime(pic.mimeType)) throw BackupException.CorruptFile()
+            if (pic.byteSize <= 0L || pic.byteSize > ProfilePictureProcessor.MAX_ENCODED_BYTES) {
+                throw BackupException.CorruptFile()
+            }
+            if (!SHA256_REGEX.matches(pic.sha256)) throw BackupException.CorruptFile()
+        }
     }
 
     private fun validateParsed(
         manifest: BackupManifest,
         data: BackupData,
         seenAttachmentCount: Int,
+        seenProfilePicture: Boolean,
         expectAttachmentFiles: Boolean,
     ): ParsedBackup {
         if (manifest.entryCount != data.entries.size || manifest.tagCount != data.tags.size) {
             throw BackupException.CorruptFile()
         }
         if (expectAttachmentFiles && seenAttachmentCount != manifest.attachmentCount) {
+            throw BackupException.CorruptFile()
+        }
+        if (expectAttachmentFiles && manifest.profilePicture != null && !seenProfilePicture) {
             throw BackupException.CorruptFile()
         }
         if (manifest.templateCount != null && manifest.templateCount != data.templates.size) {
